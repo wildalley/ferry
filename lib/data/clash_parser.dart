@@ -8,12 +8,13 @@
 /// favourite whichever format it arrived in.
 ///
 /// Proxy groups and rules are ignored: they are the provider's routing, and
-/// this app has its own.
+/// this app has its own. Matching DNS policies resolve proxy server addresses.
 library;
 
 import 'package:yaml/yaml.dart';
 
 import '../models/node.dart';
+import 'node_dns_resolver.dart';
 import 'share_link_parser.dart';
 
 class ClashParser {
@@ -39,16 +40,17 @@ class ClashParser {
     } on YamlException catch (error) {
       throw FormatException('invalid YAML: ${error.message}');
     }
-    final proxies = doc is YamlMap ? doc['proxies'] : null;
-    if (proxies is! YamlList) {
+    if (doc is! YamlMap || doc['proxies'] is! YamlList) {
       throw const FormatException('no proxies list');
     }
+    final proxies = doc['proxies'] as YamlList;
 
+    final serverDns = _nodeDnsPolicy(doc['dns']);
     final nodes = <ProxyNode>[];
     var skipped = 0;
     for (final entry in proxies) {
       final node = entry is YamlMap
-          ? _node(_plain(entry) as Map<String, dynamic>, subscriptionId)
+          ? _node(_plain(entry) as Map<String, dynamic>, subscriptionId, serverDns)
           : null;
       if (node == null) {
         skipped++;
@@ -57,6 +59,31 @@ class ClashParser {
       }
     }
     return (nodes: nodes, skipped: skipped);
+  }
+
+  /// Import DNS policies for node server addresses only.
+  static Map<String, String> _nodeDnsPolicy(Object? dns) {
+    if (dns is! Map || dns['enable'] == false) return const {};
+    final proxyResolvers = dns['proxy-server-nameserver'];
+    final policy = dns[proxyResolvers is List && proxyResolvers.isNotEmpty
+        ? 'proxy-server-nameserver-policy'
+        : 'nameserver-policy'];
+    if (policy is! Map) return const {};
+    final result = <String, String>{};
+    for (final entry in policy.entries) {
+      final pattern = entry.key;
+      if (pattern is! String) continue;
+      final value = entry.value;
+      final upstreams = value is List ? value : [value];
+      for (final upstream in upstreams) {
+        if (upstream is! String) continue;
+        final uri = parseNodeDnsResolver(upstream);
+        if (uri == null) continue;
+        result[pattern.toLowerCase()] = uri.toString();
+        break;
+      }
+    }
+    return result;
   }
 
   /// YAML nodes as ordinary Dart maps and lists, so the outbound maps built
@@ -70,7 +97,8 @@ class ClashParser {
         _ => value,
       };
 
-  static ProxyNode? _node(Map<String, dynamic> p, String? subscriptionId) {
+  static ProxyNode? _node(Map<String, dynamic> p, String? subscriptionId,
+      Map<String, String> serverDns) {
     final type = _str(p['type']).toLowerCase();
     final name = _str(p['name']);
     final server = _str(p['server']);
@@ -99,7 +127,26 @@ class ClashParser {
       serverPort: port,
       raw: raw,
       subscriptionId: subscriptionId,
+      serverDns: _resolverFor(server, serverDns),
     );
+  }
+
+  static String? _resolverFor(String server, Map<String, String> policy) {
+    if (policy.isEmpty) return null;
+    final domain = server.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+    final exact = policy[domain] ?? policy['+.$domain'];
+    if (exact != null) return exact;
+    var dot = domain.indexOf('.');
+    if (dot < 0) return policy['*'];
+    final wildcard = policy['*${domain.substring(dot)}'];
+    if (wildcard != null) return wildcard;
+    while (dot >= 0) {
+      final suffix = domain.substring(dot);
+      final resolver = policy['+$suffix'] ?? policy[suffix];
+      if (resolver != null) return resolver;
+      dot = domain.indexOf('.', dot + 1);
+    }
+    return null;
   }
 
   // ------------------------------------------------------------- protocols

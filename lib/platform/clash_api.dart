@@ -24,6 +24,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../data/config_builder.dart';
 import '../models/proxy_state.dart';
 
 /// A live JSON feed and the way to shut it down.
@@ -71,7 +72,7 @@ class ClashApiClient {
 
   /// The same target the `urltest` outbound uses, so a manual test and the
   /// engine's own periodic one measure the same thing.
-  static const testUrl = 'https://www.gstatic.com/generate_204';
+  static const testUrl = ConfigBuilder.proxyTestUrl;
 
   Map<String, String> get _headers => {
         if (secret.isNotEmpty) 'Authorization': 'Bearer $secret',

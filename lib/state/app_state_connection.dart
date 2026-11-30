@@ -157,21 +157,21 @@ extension _AppStateConnection on AppState {
   /// selector for a tag the running config never contained. That switch fails,
   /// and a failed switch reads as a node tap doing nothing.
   ///
-  /// Compared against the tags actually handed over rather than a "did anything
-  /// change" flag: a reload restarts sing-box and drops every connection, so it
-  /// happens only when the live engine really is missing what is being asked of
-  /// it. Returns false when the reload failed, having reported it.
+  /// A refreshed Clash profile can also change a node's DNS without changing
+  /// its tag. Reload only when the running engine lacks a node or its resolver
+  /// has changed. Returns false when the reload failed, having reported it.
   Future<bool> _syncLiveOutbounds() async {
     if (!isConnected) return true;
-    final live = _liveOutboundTags;
+    final live = _liveNodeResolvers;
     // Null means nothing recorded a live set — an older session, or a platform
     // path that never went through _renderConfig. Leave it alone rather than
     // restart a working tunnel on a guess.
     if (live == null) return true;
-    final rendered = {
-      for (final node in _nodes) ConfigBuilder.outboundTag(node),
-    };
-    if (rendered.difference(live).isEmpty) return true;
+    final matchesLive = deduplicateProxyNodes(_nodes).every((node) {
+      final tag = ConfigBuilder.outboundTag(node);
+      return live.containsKey(tag) && live[tag] == node.serverDns;
+    });
+    if (matchesLive) return true;
     return _reloadLive();
   }
 
@@ -185,6 +185,8 @@ extension _AppStateConnection on AppState {
   /// the screen.
   Future<bool> _reloadLive() async {
     final operationId = _runtimeOperationId;
+    final previousResolvers = _liveNodeResolvers;
+    final previousGroups = _liveGroupTags;
     try {
       await _controller.reload(_renderConfig());
       return true;
@@ -192,6 +194,8 @@ extension _AppStateConnection on AppState {
       // Named for what it is rather than folded into reloadFailed: the live
       // tunnel is still up on the previous config, which is the opposite of
       // what "reload failed" leads a user to check.
+      _liveNodeResolvers = previousResolvers;
+      _liveGroupTags = previousGroups;
       if (_runtimeOperationId == operationId) {
         _notify(
           AppNotice.error(NoticeKind.configInvalid, detail: error.message),
@@ -199,6 +203,8 @@ extension _AppStateConnection on AppState {
       }
       return false;
     } on Object catch (error) {
+      _liveNodeResolvers = previousResolvers;
+      _liveGroupTags = previousGroups;
       if (_runtimeOperationId == operationId) {
         _notify(
             AppNotice.error(NoticeKind.reloadFailed, detail: _short(error)));

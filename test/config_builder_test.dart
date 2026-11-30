@@ -79,6 +79,8 @@ void main() {
       expect(tags, contains(ConfigTags.auto));
       expect(tags, contains(ConfigTags.proxy));
       expect(tags, contains(ConfigTags.direct));
+      expect(_outbound(config, ConfigTags.auto)!['url'],
+          'https://cp.cloudflare.com/generate_204');
     });
 
     test('the selector defaults to the selected node', () {
@@ -853,6 +855,8 @@ void main() {
 
       expect(direct['server'], 'dns.alidns.com');
       expect((direct['domain_resolver'] as Map)['server'], 'dns-bootstrap');
+      expect((config['route'] as Map)['default_domain_resolver'],
+          {'server': 'dns-direct'});
     });
 
     test('the bootstrap resolver is plain UDP at an IP literal', () {

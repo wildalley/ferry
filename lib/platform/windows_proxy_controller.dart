@@ -308,7 +308,7 @@ class WindowsProxyController extends DesktopRuntime implements ProxyController {
       'GET',
       '/group/${Uri.encodeComponent(ConfigTags.proxy)}/delay',
       query: const {
-        'url': 'https://www.gstatic.com/generate_204',
+        'url': ClashApiClient.testUrl,
         'timeout': '10000',
       },
       timeout: const Duration(seconds: 15),

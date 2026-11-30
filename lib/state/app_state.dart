@@ -254,8 +254,7 @@ class AppState extends ChangeNotifier {
   var _busyOperations = 0;
   Future<void>? _shutdownFuture;
 
-  /// The outbound tags in the config the running engine actually has, or null
-  /// while nothing is running.
+  /// The running engine's outbound tags and their node DNS overrides.
   ///
   /// Not derivable from [_nodes]: a tag is the node's *name* plus its id, so
   /// renaming a node renames its outbound, and a subscription refresh that
@@ -263,10 +262,10 @@ class AppState extends ChangeNotifier {
   /// no longer renders. Selecting one of those absent tags fails, which read as
   /// a node tap doing nothing at all. Recorded at start and reload so
   /// [_syncLiveOutbounds] can tell the two apart.
-  Set<String>? _liveOutboundTags;
+  Map<String, String?>? _liveNodeResolvers;
 
   /// The policy-group selector tags in the config the engine is running, for
-  /// the same reason as [_liveOutboundTags]: a group made after the engine
+  /// the same reason as [_liveNodeResolvers]: a group made after the engine
   /// started is not in it, and switching its node needs a reload, not a select.
   Set<String>? _liveGroupTags;
 

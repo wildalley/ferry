@@ -54,6 +54,7 @@ class ProxyNode {
     this.subscriptionId,
     this.favorite = false,
     this.detourNodeId,
+    this.serverDns,
   });
 
   final String id;
@@ -75,6 +76,9 @@ class ProxyNode {
   /// builder resolves it after every node has a stable tag, so a chain survives
   /// names changing during a subscription refresh.
   final String? detourNodeId;
+
+  /// DNS upstream supplied by the profile for resolving this node's server.
+  final String? serverDns;
 
   static const unreachableLatency = -1;
 
@@ -101,6 +105,7 @@ class ProxyNode {
       subscriptionId: subscriptionId ?? this.subscriptionId,
       favorite: favorite ?? this.favorite,
       detourNodeId: clearDetour ? null : (detourNodeId ?? this.detourNodeId),
+      serverDns: serverDns,
     );
   }
 
@@ -130,6 +135,7 @@ class ProxyNode {
         if (subscriptionId != null) 'subscription_id': subscriptionId,
         'favorite': favorite,
         if (detourNodeId != null) 'detour_node_id': detourNodeId,
+        if (serverDns != null) 'server_dns': serverDns,
       };
 
   static ProxyNode fromJson(Map<String, dynamic> json) => ProxyNode(
@@ -144,6 +150,7 @@ class ProxyNode {
         subscriptionId: json['subscription_id'] as String?,
         favorite: json['favorite'] as bool? ?? false,
         detourNodeId: json['detour_node_id'] as String?,
+        serverDns: json['server_dns'] as String?,
       );
 
   /// Short location hint derived from the node name, used in list rows.

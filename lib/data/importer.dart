@@ -11,7 +11,6 @@ import 'dart:typed_data';
 
 import '../models/node.dart';
 import '../models/subscription.dart';
-import '../version.dart';
 import 'bounded_http.dart';
 import 'clash_parser.dart';
 import 'local_proxy.dart';
@@ -77,8 +76,9 @@ class Importer {
   static const _maxResponseBytes = 4 * 1024 * 1024;
   static const _maxConcurrentFetches = 3;
 
-  /// Sent when a subscription has no User-Agent of its own.
-  static const defaultUserAgent = 'sing-box; SingBoxClient/$appVersion';
+  /// Some panels only recognize the bare sing-box identifier or a versioned
+  /// core identifier. Use the bare form across supported core versions.
+  static const defaultUserAgent = 'sing-box';
 
   /// Detects the format of pasted [text] and imports it.
   ///

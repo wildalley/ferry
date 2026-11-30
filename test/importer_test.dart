@@ -271,10 +271,10 @@ void main() {
       expect(result.nodes.single.name, 'A');
     });
 
-    test('sends the default User-Agent, versioned with the app', () async {
-      await importer.fetchSubscription(url);
-      expect(lastUserAgent, Importer.defaultUserAgent);
-      expect(lastUserAgent, isNot(contains('0.1.0')));
+    test('imports a URL using the standard sing-box identifier', () async {
+      final result = await importer.importText(url);
+      expect(lastUserAgent, 'sing-box');
+      expect(result.nodes.single.name, 'A');
     });
 
     test('a refresh sends the subscription\'s own User-Agent', () async {

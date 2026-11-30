@@ -168,6 +168,56 @@ proxies:
     expect(result.skipped, 2);
   });
 
+  test('profile DNS applies only to matching node server lookups', () async {
+    final result = await Importer().importText('''
+dns:
+  enable: true
+  nameserver-policy:
+    '*.example.net': resolver.example.org:5353
+    'special.example.net': [system, 'https://resolver.example.org/custom']
+    'web.example.com': https://unrelated.example.org/dns-query
+proxies:
+  - {name: first, type: trojan, server: first.example.net, port: 443, password: p}
+  - {name: second, type: trojan, server: second.example.net, port: 443, password: p}
+  - {name: special, type: trojan, server: Special.Example.Net, port: 443, password: p}
+  - {name: nested, type: trojan, server: a.b.example.net, port: 443, password: p}
+''');
+    final nodes = result.nodes
+        .map((node) => ProxyNode.fromJson(node.toJson()).copyWith(favorite: true))
+        .toList();
+    final config = ConfigBuilder.build(
+      nodes: nodes,
+      selectedNodeId: nodes.first.id,
+      settings: const AppSettings(),
+      clashSecret: 'secret',
+    );
+    final dns = config['dns'] as Map;
+    final outbounds = (config['outbounds'] as List).cast<Map>();
+    Map outbound(String name) => outbounds.firstWhere(
+          (outbound) =>
+              outbound['tag'] == ConfigBuilder.outboundTag(_named(nodes, name)),
+        );
+    final resolver = outbound('first')['domain_resolver'];
+    expect(outbound('second')['domain_resolver'], resolver);
+    expect(outbound('nested').containsKey('domain_resolver'), isFalse);
+    final servers = (dns['servers'] as List).cast<Map>();
+    expect(servers.singleWhere((server) => server['tag'] == resolver['server']),
+        {
+      'type': 'udp',
+      'tag': resolver['server'],
+      'server': 'resolver.example.org',
+      'server_port': 5353,
+      'domain_resolver': {'server': 'dns-direct'},
+    });
+    final special = (outbound('special')['domain_resolver'] as Map)['server'];
+    expect(servers.singleWhere((server) => server['tag'] == special)['path'],
+        '/custom');
+    expect(servers, hasLength(5));
+    expect(dns['final'], 'dns-remote');
+    expect((config['route'] as Map)['default_domain_resolver'],
+        {'server': 'dns-direct'});
+  });
+
   test('a config without proxies is a bad source', () {
     expect(
       () => Importer().importClashConfig('proxies: []\n'),

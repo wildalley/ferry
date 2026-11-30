@@ -26,7 +26,7 @@ import 'package:ferry/state/app_state.dart';
 import 'widget_test.dart' show FakeProxyController;
 
 /// A node belonging to subscription [_remote.id].
-ProxyNode _node(String id, String name) => ProxyNode(
+ProxyNode _node(String id, String name, {String? serverDns}) => ProxyNode(
       id: id,
       name: name,
       protocol: NodeProtocol.trojan,
@@ -34,6 +34,7 @@ ProxyNode _node(String id, String name) => ProxyNode(
       serverPort: 443,
       subscriptionId: _remote.id,
       raw: const {'password': 'secret'},
+      serverDns: serverDns,
     );
 
 const _remote = Subscription(
@@ -158,6 +159,23 @@ void main() {
       contains(ConfigBuilder.outboundTag(fresh)),
     );
     expect(state.selectedNodeId, 'c');
+  });
+
+  test('a refreshed node DNS is loaded even when its tag stays the same',
+      () async {
+    final oldNode = _node('a', 'Tokyo');
+    final newNode =
+        _node('a', 'Tokyo', serverDns: 'udp://resolver.example.net:5353');
+    final harness = await _connected(_FakeImporter([newNode]), [oldNode]);
+    expect(ConfigBuilder.outboundTag(oldNode), ConfigBuilder.outboundTag(newNode));
+
+    await harness.state.refreshSubscription(_remote.id);
+    await harness.state.selectNode(harness.state.nodes.single);
+
+    expect(harness.controller.reloadedConfigs.single,
+        contains('"server": "resolver.example.net"'));
+    expect(harness.controller.selectedOutbounds.last,
+        ConfigBuilder.outboundTag(newNode));
   });
 
   test('auto stays selectable after a refresh renames everything', () async {

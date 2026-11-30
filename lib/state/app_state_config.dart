@@ -52,12 +52,12 @@ extension _AppStateConfig on AppState {
     // derived from the node's *name*, so a subscription that renames a node
     // changes every tag under it while the live engine keeps the old ones — and
     // `selectOutbound` would then name a member that does not exist. See
-    // [AppState._liveOutboundTags].
+    // [AppState._liveNodeResolvers].
     // Deduplicated the same way the builder does, so this holds exactly the
     // members the rendered selector lists and nothing that was collapsed out.
-    _liveOutboundTags = {
+    _liveNodeResolvers = {
       for (final node in deduplicateProxyNodes(_nodes))
-        ConfigBuilder.outboundTag(node),
+        ConfigBuilder.outboundTag(node): node.serverDns,
     };
     _liveGroupTags = {
       for (final group in _policyGroups) ConfigTags.group(group.id),
@@ -228,8 +228,12 @@ extension _AppStatePolicyGroups on AppState {
         if (!isConnected) return commit();
 
         final tag = ConfigTags.group(groupId);
+        final liveResolvers = _liveNodeResolvers;
         final live = (_liveGroupTags?.contains(tag) ?? false) &&
-            (node == null || (_liveOutboundTags?.contains(member) ?? false));
+            (node == null ||
+                (liveResolvers != null &&
+                    liveResolvers.containsKey(member) &&
+                    liveResolvers[member] == node.serverDns));
         if (!live) {
           await commit();
           await _reloadLive();

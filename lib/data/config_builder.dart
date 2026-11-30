@@ -13,6 +13,7 @@ import '../models/app_settings.dart';
 import '../models/custom_rule.dart';
 import '../models/node.dart';
 import '../models/policy_group.dart';
+import 'node_dns_resolver.dart';
 import 'rule_sets.dart';
 import 'share_link_parser.dart';
 
@@ -29,6 +30,9 @@ class ConfigTags {
 
 class ConfigBuilder {
   const ConfigBuilder._();
+
+  /// Shared by the core's automatic selection and desktop latency tests.
+  static const proxyTestUrl = 'https://cp.cloudflare.com/generate_204';
 
   /// Local Clash API port, bound to loopback and gated behind a secret.
   ///
@@ -125,6 +129,7 @@ class ConfigBuilder {
     final uniqueNodes = deduplicateProxyNodes(nodes);
     final nodeTags = <String, String>{};
     final outbounds = <Map<String, dynamic>>[];
+    final nodeResolvers = <Uri, String>{};
 
     for (final node in uniqueNodes) {
       final tag = outboundTag(node);
@@ -134,6 +139,19 @@ class ConfigBuilder {
     for (final node in uniqueNodes) {
       final tag = nodeTags[node.id]!;
       final outbound = node.toOutbound(tag);
+      final serverDns = node.serverDns;
+      if (serverDns != null &&
+          !_isIpLiteral(node.server) &&
+          !outbound.containsKey('domain_resolver')) {
+        final resolver = parseNodeDnsResolver(serverDns);
+        if (resolver != null) {
+          final resolverTag = nodeResolvers.putIfAbsent(
+            resolver,
+            () => 'dns-node-${nodeResolvers.length}',
+          );
+          outbound['domain_resolver'] = {'server': resolverTag};
+        }
+      }
       final detourId = node.detourNodeId;
       if (detourId != null &&
           detourId != node.id &&
@@ -170,7 +188,7 @@ class ConfigBuilder {
         'type': 'urltest',
         'tag': ConfigTags.auto,
         'outbounds': proxyMembers,
-        'url': 'https://www.gstatic.com/generate_204',
+        'url': proxyTestUrl,
         'interval': '3m',
         'tolerance': 50,
         // Auto can move between members without a user tap. Close the old
@@ -218,7 +236,7 @@ class ConfigBuilder {
         'level': settings.logLevel.name,
         'timestamp': false,
       },
-      'dns': _dns(settings),
+      'dns': _dns(settings, nodeResolvers),
       'inbounds': _inbounds(
         settings,
         alwaysTun: alwaysTun,
@@ -252,7 +270,10 @@ class ConfigBuilder {
     };
   }
 
-  static Map<String, dynamic> _dns(AppSettings settings) {
+  static Map<String, dynamic> _dns(
+    AppSettings settings,
+    Map<Uri, String> nodeResolvers,
+  ) {
     final servers = <Map<String, dynamic>>[
       // Proxied lookups: resolved on the far side so results match the exit.
       {
@@ -280,25 +301,25 @@ class ConfigBuilder {
         if (!_isIpLiteral(settings.directDnsHost))
           'domain_resolver': {'server': 'dns-bootstrap'},
       },
-      // Bootstrap resolver: the one lookup path that has to work *before* the
-      // tunnel exists, so it must not depend on either.
-      //
-      // This was `{'type': 'local'}`, which delegates to the platform. Android
-      // only answers that if PlatformInterface.localDNSTransport() is
-      // implemented; ours returns null, so libbox fell back to Go's resolver
-      // reading /etc/resolv.conf — a file with no usable nameserver on Android.
-      // Go then defaults to loopback and every startup lookup died with
-      // "read udp [::1]:53: connection refused", taking the remote rule-set
-      // downloads (and therefore the whole start) with it.
-      //
-      // Plain UDP at an IP literal needs no resolver to be reached itself, and
-      // a DNS server dials directly by default, so this works on a bare
-      // network interface with no tunnel up.
+      // Only used to resolve the configured direct DNS server when it uses a
+      // hostname. An IP literal avoids depending on either the tunnel or a
+      // platform DNS transport, which the Android app does not provide.
       {
         'type': 'udp',
         'tag': 'dns-bootstrap',
         'server': _bootstrapDnsHost(settings),
       },
+      // These upstreams are used only by the outbounds that name them.
+      for (final MapEntry(key: uri, value: tag) in nodeResolvers.entries)
+        {
+          'type': uri.scheme,
+          'tag': tag,
+          'server': uri.host,
+          if (uri.hasPort) 'server_port': uri.port,
+          if (uri.path.isNotEmpty) 'path': uri.path,
+          if (!_isIpLiteral(uri.host))
+            'domain_resolver': {'server': 'dns-direct'},
+        },
     ];
 
     final rules = <Map<String, dynamic>>[
@@ -528,12 +549,11 @@ class ConfigBuilder {
         RoutingMode.rule => ConfigTags.proxy,
       },
       'auto_detect_interface': true,
-      // Resolves outbound server hostnames — and, when the rule-sets fall back
-      // to `remote`, their download URLs too. Either way this runs at start,
-      // before any tunnel exists, so it has to be the bootstrap server rather
-      // than `local`.
+      // Honor the configured direct resolver and its transport for node
+      // addresses. It dials without the proxy, so it can resolve servers
+      // before a tunnel is available.
       'default_domain_resolver': {
-        'server': 'dns-bootstrap',
+        'server': 'dns-direct',
       },
     };
   }

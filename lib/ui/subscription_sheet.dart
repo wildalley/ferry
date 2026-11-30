@@ -20,6 +20,7 @@ typedef SubscriptionEdit = ({String name, String? url, String? userAgent});
 /// Agents panels commonly switch on. Product names, so left untranslated.
 const subscriptionUserAgentPresets = [
   'sing-box',
+  'FlClash',
   'clash.meta',
   'mihomo',
   'clash-verge',
