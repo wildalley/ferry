@@ -683,10 +683,8 @@ class LinuxProxyController extends DesktopRuntime implements ProxyController {
   /// Where the `sing-box` binary is, or null.
   ///
   /// In order: an explicit override or `SINGBOX_BINARY`, a copy installed
-  /// through NixOS's trusted capability wrapper, then a copy under
-  /// `/usr/lib/ferry`, then `PATH`. The bundled
-  /// copy is a hook for a future package that ships its own engine; nothing
-  /// installs there today.
+  /// through NixOS's trusted capability wrapper, then a packaged copy under
+  /// `/usr/lib/ferry`, then `PATH`.
   static Future<String?> resolveBinary({String? override}) async {
     final explicit = override ?? Platform.environment['SINGBOX_BINARY'];
     if (explicit != null && explicit.isNotEmpty) {

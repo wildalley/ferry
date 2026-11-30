@@ -4,9 +4,9 @@
   "core": {
     "tag": "v1.14.4",
     "commit": "c005f35300ce76427dc285481ec5695f5b179cd2",
-    "buildVersion": "1.14.4-ferry.1",
+    "buildVersion": "1.14.4-ferry.2",
     "patch": "patches/sing-box/core-1.14.4.patch",
-    "patchSha256": "4a11dd1b12f457376839f74a00f8fc01cffb1494331c7ff83a98f41c00e2478f"
+    "patchSha256": "a148ba2334df6722b1af6fe35b6a25c43fcd0d1d5a5863a7a6535a1475ce2da9"
   },
   "gomobileVersion": "9f03b8f25789099c5c8abef4a02085da783ba923",
   "modulePatches": [

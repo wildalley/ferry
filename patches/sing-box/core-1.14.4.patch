@@ -279,3 +279,288 @@ new file mode 100644
 +func ConfigureFerryMemory() {
 +	debug.SetGCPercent(10)
 +}
+diff --git a/common/tls/client.go b/common/tls/client.go
+index 7b30368..fdba3b0 100644
+--- a/common/tls/client.go
++++ b/common/tls/client.go
+@@ -21,6 +21,14 @@ import (
+ 
+ var errMissingServerName = E.New("missing server_name or insecure=true")
+ 
++type realityRetryKey struct{}
++
++type realityRejected struct {
++	retryClassical bool
++}
++
++func (*realityRejected) Error() string { return "reality verification failed" }
++
+ func parseTLSSpoofOptions(serverName string, options option.OutboundTLSOptions) (string, tlsspoof.Method, error) {
+ 	spoof, method, err := tlsspoof.ParseOptions(options.Spoof, options.SpoofMethod)
+ 	if err != nil {
+@@ -159,6 +167,13 @@ func (d *defaultDialer) dialContext(ctx context.Context, destination M.Socksaddr
+ 	tlsConn, err := aTLS.ClientHandshake(ctx, conn, d.config)
+ 	if err != nil {
+ 		conn.Close()
++		// A different key share needs a fresh connection. Retry only a REALITY
++		// verification failure and never after cancellation.
++		var realityErr *realityRejected
++		if ctx.Err() == nil && ctx.Value(realityRetryKey{}) == nil && errors.As(err, &realityErr) {
++			retryCtx := context.WithValue(ctx, realityRetryKey{}, realityErr.retryClassical)
++			return d.dialContext(retryCtx, destination, false)
++		}
+ 		var echErr *tls.ECHRejectionError
+ 		if echRetry && errors.As(err, &echErr) && len(echErr.RetryConfigList) > 0 {
+ 			if echConfig, isECH := d.config.(ECHCapableConfig); isECH {
+diff --git a/common/tls/ferry_reality_test.go b/common/tls/ferry_reality_test.go
+new file mode 100644
+index 0000000..2061373
+--- /dev/null
++++ b/common/tls/ferry_reality_test.go
+@@ -0,0 +1,89 @@
++package tls
++
++import (
++	"context"
++	stdtls "crypto/tls"
++	"errors"
++	"io"
++	"net"
++	"reflect"
++	"testing"
++	"time"
++
++	M "github.com/sagernet/sing/common/metadata"
++	N "github.com/sagernet/sing/common/network"
++)
++
++type realityTestDialer struct {
++	N.Dialer
++	peers []net.Conn
++}
++
++func (d *realityTestDialer) DialContext(context.Context, string, M.Socksaddr) (net.Conn, error) {
++	conn, peer := net.Pipe()
++	d.peers = append(d.peers, peer)
++	return conn, nil
++}
++
++type realityTestConfig struct {
++	Config
++	handshake func(context.Context, net.Conn) (Conn, error)
++}
++
++func (c realityTestConfig) HandshakeTimeout() time.Duration { return 0 }
++
++func (c realityTestConfig) ClientHandshake(ctx context.Context, conn net.Conn) (Conn, error) {
++	return c.handshake(ctx, conn)
++}
++
++func TestFerryRealityRetry(t *testing.T) {
++	verifyError := &realityRejected{retryClassical: true}
++	unrelated := errors.New("network error")
++	for _, tc := range []struct {
++		name     string
++		failures []error
++		cancel   bool
++		profiles []any
++		wantErr  error
++	}{
++		{"success without retry", nil, false, []any{nil}, nil},
++		{"retry classical", []error{verifyError}, false, []any{nil, true}, nil},
++		{"retry hybrid", []error{&realityRejected{}}, false, []any{nil, false}, nil},
++		{"stop after second rejection", []error{verifyError, verifyError}, false, []any{nil, true}, verifyError},
++		{"unrelated failure", []error{unrelated}, false, []any{nil}, unrelated},
++		{"cancel before retry", []error{verifyError}, true, []any{nil}, verifyError},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			ctx, cancel := context.WithCancel(context.Background())
++			defer cancel()
++			dialer := &realityTestDialer{}
++			var profiles []any
++			config := realityTestConfig{handshake: func(ctx context.Context, conn net.Conn) (Conn, error) {
++				index := len(profiles)
++				profiles = append(profiles, ctx.Value(realityRetryKey{}))
++				if tc.cancel {
++					cancel()
++				}
++				if index < len(tc.failures) {
++					return nil, tc.failures[index]
++				}
++				return stdtls.Client(conn, &stdtls.Config{}), nil
++			}}
++			conn, err := NewDialer(dialer, config).DialTLSContext(ctx, M.Socksaddr{})
++			if conn != nil {
++				conn.Close()
++			}
++			if !errors.Is(err, tc.wantErr) || !reflect.DeepEqual(profiles, tc.profiles) {
++				t.Fatalf("attempts = %v, error = %v, want %v / %v", profiles, err, tc.profiles, tc.wantErr)
++			}
++			for _, peer := range dialer.peers {
++				peer.SetReadDeadline(time.Now().Add(time.Second))
++				var buffer [1]byte
++				if _, err := peer.Read(buffer[:]); !errors.Is(err, io.EOF) {
++					t.Fatalf("connection was not released: %v", err)
++				}
++				peer.Close()
++			}
++		})
++	}
++}
+diff --git a/common/tls/reality_client.go b/common/tls/reality_client.go
+index be4806f..203e911 100644
+--- a/common/tls/reality_client.go
++++ b/common/tls/reality_client.go
+@@ -24,6 +24,7 @@ import (
+ 	"net/http"
+ 	"reflect"
+ 	"strings"
++	"sync/atomic"
+ 	"time"
+ 	"unsafe"
+ 
+@@ -46,10 +47,11 @@ import (
+ var _ ConfigCompat = (*RealityClientConfig)(nil)
+ 
+ type RealityClientConfig struct {
+-	ctx       context.Context
+-	uClient   *UTLSClientConfig
+-	publicKey []byte
+-	shortID   [8]byte
++	ctx            context.Context
++	uClient        *UTLSClientConfig
++	publicKey      []byte
++	shortID        [8]byte
++	classicalUntil *atomic.Int64
+ }
+ 
+ func NewRealityClient(ctx context.Context, logger logger.ContextLogger, serverAddress string, options option.OutboundTLSOptions) (Config, error) {
+@@ -85,7 +87,7 @@ func newRealityClient(ctx context.Context, logger logger.ContextLogger, serverAd
+ 		return nil, E.New("invalid short_id")
+ 	}
+ 
+-	var config Config = &RealityClientConfig{ctx, uClient.(*UTLSClientConfig), publicKey, shortID}
++	var config Config = &RealityClientConfig{ctx, uClient.(*UTLSClientConfig), publicKey, shortID, new(atomic.Int64)}
+ 	if options.KernelRx || options.KernelTx {
+ 		if !C.IsLinux {
+ 			return nil, E.New("kTLS is only supported on Linux")
+@@ -133,6 +135,10 @@ func (e *RealityClientConfig) Client(conn net.Conn) (Conn, error) {
+ }
+ 
+ func (e *RealityClientConfig) ClientHandshake(ctx context.Context, conn net.Conn) (aTLS.Conn, error) {
++	classical, retry := ctx.Value(realityRetryKey{}).(bool)
++	if !retry {
++		classical = time.Now().Unix() < e.classicalUntil.Load()
++	}
+ 	verifier := &realityVerifier{
+ 		serverName: e.uClient.ServerName(),
+ 	}
+@@ -146,23 +152,29 @@ func (e *RealityClientConfig) ClientHandshake(ctx context.Context, conn net.Conn
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	hasHybrid := false
+ 	for _, extension := range uConn.Extensions {
+-		if ce, ok := extension.(*utls.SupportedCurvesExtension); ok {
+-			ce.Curves = common.Filter(ce.Curves, func(curveID utls.CurveID) bool {
+-				return curveID != utls.X25519MLKEM768
+-			})
+-		}
+-		if ks, ok := extension.(*utls.KeyShareExtension); ok {
+-			ks.KeyShares = common.Filter(ks.KeyShares, func(share utls.KeyShare) bool {
+-				return share.Group != utls.X25519MLKEM768
+-			})
++		switch extension := extension.(type) {
++		case *utls.SupportedCurvesExtension:
++			if classical {
++				extension.Curves = common.Filter(extension.Curves, func(curveID utls.CurveID) bool {
++					return curveID != utls.X25519MLKEM768
++				})
++			}
++		case *utls.KeyShareExtension:
++			for _, share := range extension.KeyShares {
++				if share.Group == utls.X25519MLKEM768 {
++					hasHybrid = true
++					break
++				}
++			}
++			if classical {
++				extension.KeyShares = common.Filter(extension.KeyShares, func(share utls.KeyShare) bool {
++					return share.Group != utls.X25519MLKEM768
++				})
++			}
+ 		}
+ 	}
+-	err = uConn.BuildHandshakeState()
+-	if err != nil {
+-		return nil, err
+-	}
+-
+ 	if len(uConfig.NextProtos) > 0 {
+ 		for _, extension := range uConn.Extensions {
+ 			if alpnExtension, isALPN := extension.(*utls.ALPNExtension); isALPN {
+@@ -172,6 +184,11 @@ func (e *RealityClientConfig) ClientHandshake(ctx context.Context, conn net.Conn
+ 		}
+ 	}
+ 
++	if classical || len(uConfig.NextProtos) > 0 {
++		if err = uConn.BuildHandshakeState(); err != nil {
++			return nil, err
++		}
++	}
+ 	hello := uConn.HandshakeState.Hello
+ 	hello.SessionId = make([]byte, 32)
+ 	copy(hello.Raw[39:], hello.SessionId)
+@@ -182,12 +199,10 @@ func (e *RealityClientConfig) ClientHandshake(ctx context.Context, conn net.Conn
+ 	} else {
+ 		nowTime = time.Now()
+ 	}
+-	binary.BigEndian.PutUint64(hello.SessionId, uint64(nowTime.Unix()))
+-
+ 	hello.SessionId[0] = 1
+ 	hello.SessionId[1] = 8
+-	hello.SessionId[2] = 1
+-	binary.BigEndian.PutUint32(hello.SessionId[4:], uint32(time.Now().Unix()))
++	hello.SessionId[2] = 2
++	binary.BigEndian.PutUint32(hello.SessionId[4:], uint32(nowTime.Unix()))
+ 	copy(hello.SessionId[8:], e.shortID[:])
+ 	if debug.Enabled {
+ 		fmt.Printf("REALITY hello.sessionId[:16]: %v\n", hello.SessionId[:16])
+@@ -201,6 +216,9 @@ func (e *RealityClientConfig) ClientHandshake(ctx context.Context, conn net.Conn
+ 		return nil, E.New("nil KeyShareKeys")
+ 	}
+ 	ecdheKey := keyShareKeys.Ecdhe
++	if ecdheKey == nil && !classical {
++		ecdheKey = keyShareKeys.MlkemEcdhe
++	}
+ 	if ecdheKey == nil {
+ 		return nil, E.New("nil ecdheKey")
+ 	}
+@@ -236,9 +254,19 @@ func (e *RealityClientConfig) ClientHandshake(ctx context.Context, conn net.Conn
+ 
+ 	if !verifier.verified {
+ 		go realityClientFallback(e.ctx, uConn, e.uClient.ServerName(), e.uClient.id)
++		if hasHybrid {
++			return nil, &realityRejected{retryClassical: !classical}
++		}
+ 		return nil, E.New("reality verification failed")
+ 	}
+ 
++	if retry && classical {
++		// Cache only an authenticated result and try hybrid again after expiry.
++		e.classicalUntil.Store(time.Now().Add(10 * time.Minute).Unix())
++	} else if retry {
++		e.classicalUntil.Store(0)
++	}
++
+ 	return &realityClientConnWrapper{uConn}, nil
+ }
+ 
+@@ -280,6 +308,7 @@ func (e *RealityClientConfig) Clone() Config {
+ 		e.uClient.Clone().(*UTLSClientConfig),
+ 		e.publicKey,
+ 		e.shortID,
++		e.classicalUntil,
+ 	}
+ }
+ 

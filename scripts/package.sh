@@ -52,8 +52,19 @@ say() { printf '\n== %s\n' "$1"; }
 
 bundle=$root/build/linux/x64/release/bundle
 icons=$work/icons
+linux_core=${FERRY_LINUX_CORE:-}
+arch_core_dep="'sing-box>=1.12'"
+deb_core_recommend='sing-box (>= 1.12), '
 
 if wants deb || wants arch; then
+  if [ -n "$linux_core" ]; then
+    if ! [ -f "$linux_core" ] || ! [ -x "$linux_core" ]; then
+      echo "missing executable FERRY_LINUX_CORE: $linux_core" >&2
+      exit 1
+    fi
+    arch_core_dep=
+    deb_core_recommend=
+  fi
   say "flutter build linux --release"
   # build/flutter_assets is staging shared with debug builds, and neither it nor
   # the bundle is ever pruned — so a machine that has run a debug build once
@@ -91,6 +102,9 @@ stage_tree() {
   local dest=$1 size dir
   install -d "$dest/usr/lib/$PKG" "$dest/usr/bin" "$dest/usr/share/applications"
   cp -r "$bundle/." "$dest/usr/lib/$PKG/"
+  if [ -n "$linux_core" ]; then
+    install -m755 "$linux_core" "$dest/usr/lib/$PKG/sing-box"
+  fi
   ln -sf "/usr/lib/$PKG/$BINARY" "$dest/usr/bin/$PKG"
   cat > "$dest/usr/share/applications/$APP_ID.desktop" <<DESKTOP
 [Desktop Entry]
@@ -157,7 +171,7 @@ Section: net
 Priority: optional
 Architecture: amd64
 Depends: libc6, libstdc++6, libgtk-3-0, libglib2.0-0, libayatana-appindicator3-1, libdbusmenu-glib4, libsecret-1-0, pkexec | policykit-1, libcap2-bin
-Recommends: sing-box (>= 1.12), polkit-1-auth-agent
+Recommends: ${deb_core_recommend}polkit-1-auth-agent
 Replaces: singbox-client
 Conflicts: singbox-client
 Provides: singbox-client
@@ -237,7 +251,7 @@ arch=('x86_64')
 url='$URL'
 license=('GPL-3.0-or-later')
 depends=('libsecret' 'gtk3' 'gcc-libs' 'glibc' 'zlib' 'libayatana-appindicator'
-         'libdbusmenu-glib' 'sing-box>=1.12' 'polkit' 'libcap')
+         'libdbusmenu-glib' $arch_core_dep 'polkit' 'libcap')
 optdepends=('polkit-gnome: graphical TUN authentication agent for desktops without one')
 # The package was called singbox-client before the rename; pacman swaps it
 # out on upgrade instead of installing the two side by side.

@@ -1,8 +1,8 @@
 # 固定核心与兼容补丁
 
-Android 和 Windows 统一基于最新稳定版 **sing-box v1.14.4**（2026-10-24 发布，
-2026-11-10 核实），构建标记 **1.14.4-ferry.1**。这不是官方二进制发行版。
-Linux 使用发行版安装的核心，内置核心补丁不会自动修改系统包。
+Ferry 的补丁核心基于 **sing-box v1.14.4**，构建标记 **1.14.4-ferry.2**。
+Android 和 Windows 随安装包提供该核心。Linux 打包时也可以将它装到
+`/usr/lib/ferry/sing-box`，优先于 PATH 上的系统核心。
 
 全部固定输入与 SHA-256 以 [`scripts/core-pins.json`](../../scripts/core-pins.json) 为准。
 构建入口：`scripts/build-libbox.sh`、`scripts/build-windows-core.sh`。
@@ -20,6 +20,11 @@ Linux 使用发行版安装的核心，内置核心补丁不会自动修改系�
   MIT 许可和 Copyright 2023 Toby 声明见 [HYSTERIA-LICENSE](HYSTERIA-LICENSE)。
 
 ## 保留的修改
+
+REALITY 客户端保留订阅配置的 TLS 指纹，优先使用该指纹提供的混合密钥交换。
+若 REALITY 认证失败，内核用另一个密钥交换配置重试一次。只有通过完整认证的
+传统 X25519 握手才会影响后续连接的尝试顺序，缓存 10 分钟。网络超时和取消
+不会触发这项重试。
 
 `core-1.14.4.patch` 升级仍命中历史安全公告的依赖：brotli 1.2.7、chi 5.4.0、
 compress 1.20.2、x/net 0.62.0、grpc 1.85.0、edwards25519 1.2.0、
@@ -44,6 +49,8 @@ Android 平台实现同步适配多 DNS 迭代器、新回调、Android 10 以�
 JAVA_HOME=/path/to/jdk17 ANDROID_HOME=/path/to/sdk \
   ANDROID_NDK_HOME=/path/to/sdk/ndk/28.2.13676358 scripts/build-libbox.sh
 scripts/build-windows-core.sh
+bash scripts/build-linux-core.sh
+FERRY_LINUX_CORE="$PWD/build/linux-core/sing-box" scripts/package.sh arch
 
 python3 scripts/prepare-core.py prepare --source /tmp/ferry-core-check
 python3 scripts/test-core.py /tmp/ferry-core-check
