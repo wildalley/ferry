@@ -9,7 +9,7 @@ mark, light and dark themes, and English/Chinese localization. See the
 
 All three platforms run the proxy, by different means. Android embeds the
 engine: a Kotlin `VpnService` drives sing-box through a self-built
-`libbox.aar`. Linux supervises an installed `sing-box` binary and drives it over
+`libbox.aar`. Linux supervises a `sing-box` binary and drives it over
 its Clash API, because `libbox.aar` is Android-only and a desktop tun needs a
 capability no in-process library can grant itself. Windows supervises a bundled
 `sing-box.exe` the same way. Windows system-proxy mode exposes its loopback mixed
@@ -18,13 +18,11 @@ elevation.
 
 ## Current release
 
-**v0.4.6** adds a Windows EXE installer with shortcuts, upgrades and uninstallation,
-alongside the Windows ZIP. Release downloads contain the five packages and `SHA256SUMS`.
-Dependency reports and core build records remain available in CI artifacts.
-The Android/Windows core stays at **1.14.4-ferry.1**, built with Go 1.27.4 for the
-GO-2026-6859 `net/http` fix included in v0.4.5. See the
-[changelog](CHANGELOG.md#046--2026-11-12).
-Linux continues to use the system-installed core.
+**v0.4.7** preserves node DNS policies from Clash subscriptions and uses the
+configured direct resolver for other node addresses. The **1.14.4-ferry.2**
+core tries the alternative key share on a REALITY verification failure.
+Android, Windows and the official Debian and Arch packages include this core.
+See the [changelog](CHANGELOG.md#047--2026-11-30).
 
 ## Features
 
@@ -63,7 +61,7 @@ Linux continues to use the system-installed core.
 
 **Proxy runtime (Linux)**
 
-- Supervises an installed `sing-box` (≥ 1.12), driven over its Clash API: node
+- Supervises the bundled or a system `sing-box` (≥ 1.12), driven over its Clash API: node
   switching, per-node URL tests, traffic, connection count, and memory
 - Two modes. System proxy is the default and needs no privileges at all, pointing
   GNOME or KDE at the loopback inbound; TUN captures everything and asks for
@@ -214,8 +212,10 @@ model does not support it; `WITH_TAILSCALE=1` restores it for comparison. It nee
 
 For Windows, run `scripts/build-windows-core.sh` in Git Bash before the Flutter
 build. It uses the same patched sources and writes `sing-box.exe` and its
-manifests to `windows/runner/resources/`. Linux continues to use the separately
-installed system core. See [patch provenance and validation](patches/sing-box/README.md).
+manifests to `windows/runner/resources/`. To bundle the patched Linux core in a
+local package, run `scripts/build-linux-core.sh` and pass
+`FERRY_LINUX_CORE="$PWD/build/linux-core/sing-box"` to `scripts/package.sh`.
+See [patch provenance and validation](patches/sing-box/README.md).
 
 Then:
 
@@ -290,11 +290,12 @@ installing the two side by side.
 
 ## Continuous integration
 
-`.github/workflows/build.yml` runs five jobs:
+`.github/workflows/build.yml` runs six jobs:
 
 | Job | Runner | Produces |
 | --- | --- | --- |
 | `verify` | `ubuntu-24.04` | static analysis, Flutter/Python tests, locked Dart dependency scan |
+| `linux-core` | `ubuntu-24.04` | patched core and dependency scan for both Linux packages |
 | `package` | `ubuntu-24.04` | the deb and the arm64 APK |
 | `windows` | `windows-latest` | Windows x64 ZIP and EXE installer, with ZIP/install/repair/uninstall checks |
 | `arch` | `archlinux:base-devel` container | the `.pkg.tar.zst` |
@@ -419,7 +420,8 @@ the system proxy is set — `gsettings`/`kwriteconfig` on Linux, WinINet on Wind
 — and in their privilege flow. Linux grants file capabilities to its installed
 core; Windows relaunches the app through UAC when TUN is selected.
 
-Linux needs `sing-box` 1.12 or newer on `PATH` — the rendered config uses 1.12
+Local Linux packages built without a bundled core use `sing-box` 1.12 or
+newer on `PATH`. The rendered config uses 1.12
 schema. `SINGBOX_BINARY` overrides the lookup. Which mode to run:
 
 | Mode | Privileges | Catches |
@@ -539,8 +541,7 @@ compatible. Two consequences worth knowing before publishing a binary:
 - sing-box adds a clause of its own: no derivative work may use its name or
   imply association with it without prior consent.
 
-The Linux packages contain no sing-box code: the runtime there executes a
-`sing-box` the user installed separately, so nothing of it is copied or linked
-in. They share this repository, so they carry the same license anyway. The deb
-declares it in `usr/share/doc/ferry/copyright`, the Arch package in
-`usr/share/licenses/ferry/LICENSE`.
+The official Linux packages include a patched sing-box executable. The pinned
+source and patches are listed in the [core build notes](patches/sing-box/README.md).
+The deb declares the license in `usr/share/doc/ferry/copyright` and the Arch
+package includes it at `usr/share/licenses/ferry/LICENSE`.

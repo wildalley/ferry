@@ -7,15 +7,12 @@
 三个平台都能真正跑代理，只是方式不同：
 
 - **Android** 内嵌内核：Kotlin 写的 `VpnService` 通过自行编译的 `libbox.aar` 驱动 sing-box。
-- **Linux** 托管一个系统里已安装的 `sing-box`，通过它的 Clash API 控制。原因是 `libbox.aar` 只能用于 Android，而桌面上的 TUN 需要一项进程内库无法自己获取的权限。
+- **Linux** 通过 Clash API 托管安装包内置或系统提供的 `sing-box` 进程。`libbox.aar` 只能用于 Android，桌面 TUN 由内核进程创建。
 - **Windows** 用同样的方式托管随安装包附带的 `sing-box.exe`。系统代理模式通过 WinINet 暴露本地的 mixed 代理；TUN 模式使用 sing-box 内置的 Wintun 支持，并通过 UAC 提权。
 
 ## 当前版本
 
-**v0.4.6** 新增 Windows EXE 安装版，支持快捷方式、覆盖升级和卸载；同时保留 Windows ZIP 压缩包；Release 下载区保留五个发行包和 `SHA256SUMS`，依赖报告与内核构建记录保留在 CI artifacts。
-Android/Windows 内核仍为 **1.14.4-ferry.1**，沿用 v0.4.5 的 Go 1.27.4 构建和 GO-2026-6859 `net/http` 安全修复。
-详见 [更新日志](CHANGELOG.md#046--2026-11-12)。
-Linux 继续使用系统安装的内核。
+**v0.4.7** 保留 Clash 订阅的节点 DNS 策略，其余节点按设置中的直连 DNS 解析。内核 **1.14.4-ferry.2** 在 REALITY 认证失败时自动尝试另一种密钥交换。Android、Windows 以及官方 Debian 和 Arch 安装包都内置该内核。详见 [更新日志](CHANGELOG.md#047--2026-11-30)。
 
 ## 功能
 
@@ -40,7 +37,7 @@ Linux 继续使用系统安装的内核。
 
 **代理运行时（Linux）**
 
-- 托管系统已安装的 `sing-box`（≥ 1.12），通过 Clash API 控制：切换节点、逐个节点测速、流量、连接数和内存
+- 托管内置或系统提供的 `sing-box`（≥ 1.12），通过 Clash API 切换节点、逐个测速并读取流量、连接数和内存
 - 两种模式。默认是系统代理，完全不需要权限，会把 GNOME 或 KDE 指向本地入站；TUN 接管全部流量，缺少权限时通过 polkit 为内核申请文件 capability，弹窗依赖桌面认证代理
 - 在断开、退出，以及异常退出后的下一次启动时，恢复桌面原来的代理设置
 - 内核的标准输出和错误输出会进入日志页，启动失败时能看到原因
@@ -174,11 +171,12 @@ RENDER_ICONS=1 flutter test test/render_icons_test.dart
 
 ## 持续集成
 
-`.github/workflows/build.yml` 包含五个任务：
+`.github/workflows/build.yml` 包含六个任务：
 
 | 任务 | 运行环境 | 产出 |
 | --- | --- | --- |
 | `verify` | `ubuntu-24.04` | 静态分析、Flutter/Python 测试、锁定 Dart 依赖扫描 |
+| `linux-core` | `ubuntu-24.04` | 构建和扫描两个 Linux 安装包共用的补丁内核 |
 | `package` | `ubuntu-24.04` | deb 和 arm64 APK |
 | `windows` | `windows-latest` | Windows x64 ZIP 和 EXE 安装版，含 ZIP、安装、修复和卸载检查 |
 | `arch` | `archlinux:base-devel` 容器 | `.pkg.tar.zst` |
@@ -240,7 +238,7 @@ flutter gen-l10n
 
 两个桌面运行时是同一个基于 Clash API 的进程托管适配器，见 [`docs/architecture.md`](docs/architecture.md)；区别在于系统代理的设置方式——Linux 用 `gsettings`/`kwriteconfig`，Windows 用 WinINet——以及提权流程。Linux 给系统安装的内核授予文件权限；Windows 在选择 TUN 时通过 UAC 重新启动应用。
 
-Linux 需要 `PATH` 上有 1.12 或更新的 `sing-box`——生成的配置使用 1.12 的格式。可以用 `SINGBOX_BINARY` 指定其他路径。两种模式的区别：
+官方 Linux 包内置内核。本地构建未内置内核时，需要 `PATH` 上有 1.12 或更新的 `sing-box`。可以用 `SINGBOX_BINARY` 指定其他路径。两种模式如下：
 
 | 模式 | 权限 | 能接管的流量 |
 | --- | --- | --- |
@@ -298,4 +296,4 @@ GPL-3.0-or-later——见 [`LICENSE`](LICENSE)。Copyright 2026 WildAlley。
 - 任何拿到 APK 的人都有权获得对应源码。仓库是公开的，这就满足了这项义务。
 - sing-box 额外附加了一条：未经事先同意，衍生作品不得使用其名称或暗示与其有关联。
 
-Linux 安装包不含任何 sing-box 代码：那里的运行时执行的是用户另行安装的 `sing-box`，没有复制或链接它的任何部分。它们与本仓库同源，因此采用同样的许可证。deb 在 `usr/share/doc/ferry/copyright` 中声明，Arch 包在 `usr/share/licenses/ferry/LICENSE` 中声明。
+官方 Linux 安装包内置补丁版 sing-box。[内核构建说明](patches/sing-box/README.md)列出了固定的源码版本和补丁。deb 在 `usr/share/doc/ferry/copyright` 中声明许可证，Arch 包在 `usr/share/licenses/ferry/LICENSE` 中附带许可证。

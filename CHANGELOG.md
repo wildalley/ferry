@@ -1,5 +1,25 @@
 # Changelog / 更新日志
 
+## 0.4.7 — 2026-11-30
+
+### 中文
+
+- **订阅导入与 DNS**。默认使用标准 `sing-box` 客户端标识。导入 Clash 配置时保留匹配节点服务器的 DNS 策略，其他节点按设置中的直连 DNS 解析。刷新订阅后，节点切换会加载变化后的解析规则。
+- **REALITY 握手**。内核 `1.14.4-ferry.2` 保留订阅里的 TLS 指纹，并在 REALITY 认证失败时自动尝试另一种密钥交换。更改适用于 Android、Windows 和官方 Linux 安装包。
+- **节点测速**。自动选择与桌面手动测速统一使用 Cloudflare 的 HTTPS 探针。
+- **Linux 安装包**。Debian 和 Arch 安装包内置与其他平台同源的补丁内核，发行包内的内核摘要由 CI 校验。
+
+使用专用 DNS 的机场订阅，可在「编辑订阅」中选择 `FlClash` 客户端标识并保存刷新。Linux TUN 在首次使用新内核时可能需要系统授权。
+
+### English
+
+- **Subscription import and DNS.** Use the standard `sing-box` download identity by default. Import matching Clash DNS policies for proxy-server lookups and use the configured direct resolver for other nodes. Node switching applies resolver changes after a subscription refresh.
+- **REALITY handshake.** Core `1.14.4-ferry.2` preserves the supplied TLS fingerprint and tries the alternative key share after a REALITY verification failure. The fix ships with Android, Windows and the official Linux packages.
+- **Node latency tests.** Automatic selection and manual desktop tests use the same Cloudflare HTTPS probe.
+- **Linux packages.** Debian and Arch packages bundle the patched core from the same sources as other platforms. CI verifies the digest of the packaged binary.
+
+For subscriptions with a dedicated DNS policy, choose the `FlClash` download identity in Edit Subscription and save to refresh. Linux TUN may request authorization the first time it uses the new core.
+
 ## 0.4.6 — 2026-11-12
 
 ### 中文
