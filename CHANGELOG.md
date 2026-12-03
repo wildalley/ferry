@@ -1,5 +1,23 @@
 # Changelog / 更新日志
 
+## 0.5.0 — 2026-12-03
+
+### 中文
+
+- **空间航线界面重构**。首页升级为全幅交互式 3D 点阵航线地球，实时呈现主节点大圆航线、链式代理多跳路径与规则分流虚线，支持拖拽旋转、点击灯塔切换节点与节点列表悬停航线预览；所有动效均按事件驱动并遵循系统减少动效设置。
+- **雾面工业视觉与圆角抽屉**。深色切换为哑光碳黑、浅色切换为原始铝灰，品牌强调色与全平台应用/托盘图标统一更新为信号橙。桌面端采用右侧圆角磨砂悬浮抽屉与底部胶囊导航栏（支持 `ESC` 键关闭抽屉），移动端采用顶部拖拽条的底部圆角抽屉并优化窄屏头部排版。
+- **跨平台圆形矢量国旗**。节点列表与首页出口标头改用代码绘制的 32 个国家/地区哑光圆形矢量国旗，不再依赖系统 Emoji 字体，在 Windows、Linux 与 Android 上呈现一致。
+- **首次导入选择客户端标识**。导入弹窗粘贴订阅链接时可直接选择客户端 `User-Agent` 预设（`sing-box`、`FlClash`、`clash.meta`、`mihomo`、`clash-verge`、`v2rayN`）或填写自定义值，首次拉取订阅即透传并保存到订阅设置。
+- **仓库清理**。移除不再使用的 `tools/vpngate2singbox.php` 脚本。
+
+### English
+
+- **Spatial routing interface redesign.** The home screen now centers on a full-bleed interactive 3D dotted geodesic globe showing the active exit arc, multi-hop chain-proxy detours, and dashed rule-mode policy splits, with drag-to-orbit inertia, tap-to-switch beacons, and hover route previews from the Nodes and Rules sheets. Motion stays event-driven and honors reduced-motion settings.
+- **Matte industrial palette and rounded sheets.** Dark mode moves to Matte Carbon and light mode to Raw Aluminium with Signal Orange as the single accent across the UI and regenerated platform/tray icons. Desktop opens secondary pages in a frosted right floating sheet with a bottom capsule dock and `ESC` dismissal; mobile uses a rounded bottom sheet with clean narrow-width headers.
+- **Cross-platform circular vector flags.** Node rows and the home header now paint flat matte circular vector flags for 32 regions via `CustomPainter` instead of relying on system emoji fonts, keeping Windows, Linux, and Android consistent.
+- **Client User-Agent selection on initial import.** The import sheet now lets users choose a download identity preset (`sing-box`, `FlClash`, `clash.meta`, `mihomo`, `clash-verge`, `v2rayN`) or enter a custom `User-Agent` before the first fetch, persisting it on the created subscription.
+- **Repository cleanup.** Removed the unused `tools/vpngate2singbox.php` script.
+
 ## 0.4.7 — 2026-11-30
 
 ### 中文

@@ -3,9 +3,10 @@
 English | [简体中文](README.zh-CN.md)
 
 A Flutter sing-box client for **Android**, **Linux**, and **Windows**, formerly
-**SingBox Client**. One violet brand colour over a faint grid, a paper-plane
-mark, light and dark themes, and English/Chinese localization. See the
-[design notes](docs/design/README.md) and the [changelog](CHANGELOG.md).
+**SingBox Client**. Matte industrial monochrome with Signal Orange accents, a
+full-bleed interactive 3D geodesic routing globe, light and dark themes, and
+English/Chinese localization. See the [design notes](docs/design/README.md) and
+the [changelog](CHANGELOG.md).
 
 All three platforms run the proxy, by different means. Android embeds the
 engine: a Kotlin `VpnService` drives sing-box through a self-built
@@ -18,11 +19,12 @@ elevation.
 
 ## Current release
 
-**v0.4.7** preserves node DNS policies from Clash subscriptions and uses the
-configured direct resolver for other node addresses. The **1.14.4-ferry.2**
-core tries the alternative key share on a REALITY verification failure.
-Android, Windows and the official Debian and Arch packages include this core.
-See the [changelog](CHANGELOG.md#047--2026-11-30).
+**v0.5.0** introduces the spatial routing UI built around an interactive 3D
+dotted geodesic globe, Matte Carbon / Raw Aluminium surfaces with Signal Orange
+accents, circular vector region flags across all platforms, rounded floating
+sheets on desktop and mobile, and client `User-Agent` selection right in the
+initial import sheet. All platforms continue shipping the **1.14.4-ferry.2**
+core. See the [changelog](CHANGELOG.md#050--2026-12-03).
 
 ## Features
 
@@ -92,7 +94,9 @@ Shared by Linux and Windows.
 
 **Import**
 
-- Subscription URL, including `subscription-userinfo` quota and expiry
+- Subscription URL, including `subscription-userinfo` quota and expiry, with
+  selectable client `User-Agent` presets (`sing-box`, `FlClash`, `clash.meta`,
+  `mihomo`, `clash-verge`, `v2rayN`) or a custom identity during initial import
 - Clash / mihomo YAML (`proxies:`), pasted, fetched or from a file: vless
   (reality, flow, uTLS), vmess, trojan, shadowsocks (obfs, v2ray-plugin),
   hysteria2, tuic v5, anytls, socks5 and http, with ws/httpupgrade/grpc/h2/http
@@ -114,26 +118,28 @@ measured latency and favourites.
 
 **Interface**
 
-- Home, Nodes, Rules, Logs, Settings; a compact bottom bar on phones, a rail on
-  desktop-sized windows
-- The dashboard's hero holds everything the tunnel needs, each fact once: the
-  stage, the exit, a **tide gauge** whose water level is the live rate on a log
-  scale, both rates, the exit IP, and a **paper-plane switch** that slides from
-  "Connect" to "Disconnect"
-- Dark and light themes, following the system setting or pinned manually
+- Home, Nodes, Rules, Logs, Settings; a persistent full-bleed interactive **3D
+  geodesic routing globe** with a floating capsule dock and frosted right sheets
+  on desktop (`ESC` to close), and a compact bottom bar with rounded bottom
+  sheets on phones
+- Open-canvas home HUD floating over the globe: connection stage, active exit,
+  flat connect/disconnect pill, inline `Rule / Global / Direct` switcher, live
+  throughput sparkline and counters, and exit IP
+- Dark (Matte Carbon) and light (Raw Aluminium) themes with Signal Orange
+  accents, following the system setting or pinned manually
 - English and Chinese, following the system locale or pinned manually
 - Latency measured through the tunnel when it is up — the engine URL-tests each
   proxy — and by bounded TCP handshakes for TCP nodes when it is not; UDP/QUIC
   nodes are measured after the tunnel starts so they are not falsely marked
   unreachable
 - Nodes grouped by source, foldable, searchable, and sortable by latency, built
-  lazily so a subscription of hundreds of nodes opens instantly; each
-  shows its region's flag (the region code on Windows, whose emoji font has no
-  flags)
+  lazily so a subscription of hundreds of nodes opens instantly; each shows a
+  flat **circular vector region flag** rendered identically on Windows, Linux,
+  and Android, and previews its route on the 3D globe on hover
 - Per-node chain proxy selection: route one node through another, with multi-hop
-  chains and loop protection
-- Motion follows the traffic: the tide gauge rolls one beat per reading and
-  holds still when nothing moves or when reduced motion is on
+  chains visualized on the 3D globe and loop protection
+- Event-driven motion that follows tunnel activity and stays still when idle or
+  when reduced motion is enabled
 - Exit-IP readout, fetched through the tunnel, which is the one check that says
   whether traffic is really leaving by the node rather than the user's own line
 - Subscriptions refresh themselves on connect when they have gone stale

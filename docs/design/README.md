@@ -1,7 +1,9 @@
 # Ferry design and icon sources
 
-The current interface uses violet surfaces, a paper plane over a wave, and a
-faint grid. Light/dark themes and English/Chinese share the same components.
+The current interface pairs matte industrial monochrome surfaces (Matte Carbon
+dark, Raw Aluminium light) with Signal Orange accents, a full-bleed interactive
+3D geodesic routing globe, circular vector region flags, and a paper plane over
+a wave mark. Light/dark themes and English/Chinese share the same components.
 Earlier Obsidian Signal, Synapse and alternative brand concepts have been removed
 from the working tree; they remain in Git history.
 
@@ -9,8 +11,9 @@ from the working tree; they remain in Git history.
 
 - `lib/ui/theme.dart`: palette, type and spacing tokens.
 - `lib/ui/brand.dart`: `paintBrandMark`, the source for the app and platform icons.
-- `lib/ui/components.dart`: the code-rendered grid and shared controls.
-- `lib/ui/tide_gauge.dart`: the live traffic gauge.
+- `lib/ui/spatial_globe.dart`: the interactive 3D dotted geodesic routing globe.
+- `lib/ui/flag_badge.dart`: flat matte circular vector region flags (`CustomPainter`).
+- `lib/ui/components.dart`: the code-rendered signal backdrop and shared controls.
 - `test/render_icons_test.dart`: renders Android launchers, app/tray images,
   Windows ICO and `docs/design/icon/linux/` PNGs.
 - `test/visual_snapshot_test.dart` and `test/snapshots/`: visual regression
