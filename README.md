@@ -19,12 +19,12 @@ elevation.
 
 ## Current release
 
-**v0.5.0** introduces the spatial routing UI built around an interactive 3D
-dotted geodesic globe, Matte Carbon / Raw Aluminium surfaces with Signal Orange
-accents, circular vector region flags across all platforms, rounded floating
-sheets on desktop and mobile, and client `User-Agent` selection right in the
-initial import sheet. All platforms continue shipping the **1.14.4-ferry.2**
-core. See the [changelog](CHANGELOG.md#050--2026-12-03).
+**v0.5.1** switches the default TUN stack to userspace `gVisor` (with a one-time
+Android migration from the legacy `Mixed` default), hardens Android default
+underlying-network tracking against VPN self-reporting, and refines mobile sheet
+top safe-area spacing on top of the v0.5.0 spatial routing UI. All platforms
+continue shipping the **1.14.4-ferry.2** core. See the
+[changelog](CHANGELOG.md#051--2026-12-03).
 
 ## Features
 

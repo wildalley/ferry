@@ -1,5 +1,19 @@
 # Changelog / 更新日志
 
+## 0.5.1 — 2026-12-03
+
+### 中文
+
+- **Android TUN 连通性修复**。默认 TUN 网络栈改为用户态 `gVisor`，并在 Android 上为升级用户执行一次性自动迁移（从旧默认 `Mixed` 切至 `gVisor`，后续手动调整仍会保留），修复部分 Android 14–16 及国产 ROM 下 `Mixed` 模式 TCP 握手卡死导致启动后无法联网的问题。
+- **Android 底层切网稳定性**。`BoxPlatform` 默认网卡监听改用 `registerDefaultNetworkCallback` 并过滤 `TRANSPORT_VPN`，仅在当前默认底层网卡断开时才清空，避免 Wi-Fi 与蜂窝切换或 VPN 接口变动导致隧道失联。
+- **移动端抽屉顶部安全区优化**。移动端二级页面抽屉的顶部间距计入系统状态栏高度，并为顶栏状态条增加半透明圆角胶囊底板，防止与状态栏或 3D 地球点阵重叠。
+
+### English
+
+- **Android TUN connectivity fix.** Switch the default TUN stack to userspace `gVisor` and run a one-time Android migration for upgraded installs still on the legacy `Mixed` default (preserving any explicit choice afterwards), fixing TCP connections stalling on Android 14–16 and OEM ROMs where `Mixed` system-stack reinjection fails.
+- **Android underlying-network monitoring.** Move `BoxPlatform`'s default-interface monitor to `registerDefaultNetworkCallback`, ignore `TRANSPORT_VPN`, and clear the default interface only when the tracked default network is lost.
+- **Mobile sheet top safe-area polish.** Include the system status-bar inset in the mobile bottom sheet offset and place the compact top status indicator inside a frosted capsule pill so it stays legible above the 3D globe.
+
 ## 0.5.0 — 2026-12-03
 
 ### 中文
