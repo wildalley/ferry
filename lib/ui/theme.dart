@@ -93,46 +93,49 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final List<Color> water;
 
   static const dark = AppPalette(
-    bg: Color(0xFF09090F),
-    surface: Color(0xFF111119),
-    surface2: Color(0xFF181822),
-    surface3: Color(0xFF22222F),
-    border: Color(0x14FFFFFF),
-    borderStrong: Color(0x29FFFFFF),
-    text: Color(0xFFEFEEF6),
-    muted: Color(0xFFA09FB4),
+    bg: Color(0xFF090A0C),
+    surface: Color(0xFF121317),
+    surface2: Color(0xFF1A1B20),
+    surface3: Color(0xFF24262D),
+    border: Color(0x16FFFFFF),
+    borderStrong: Color(0x2BFFFFFF),
+    text: Color(0xFFF2F1EC),
+    muted: Color(0xFFA8A7A2),
     // Held past 4.5:1 on surface and on a [tintFill] of itself: it draws log
     // timestamps and node addresses, so it is quiet text, not decoration.
-    faint: Color(0xFF8E8DA3),
-    violet: Color(0xFF6A3BF0),
-    violetSoft: Color(0xFFBCA8FF),
-    mint: Color(0xFF3BE3B0),
-    sky: Color(0xFF5AD2FF),
-    amber: Color(0xFFFFB766),
-    danger: Color(0xFFFF7085),
-    water: [Color(0xFF8B6BFF), Color(0xFF2E2170)],
+    faint: Color(0xFF8D8C87),
+    // Signal orange brand fill (white text sits on it at > 4.6:1).
+    violet: Color(0xFFD44000),
+    // Signal orange foreground accent legible on matte carbon surfaces.
+    violetSoft: Color(0xFFFF814A),
+    mint: Color(0xFF3DD99E),
+    sky: Color(0xFF6AC2FF),
+    amber: Color(0xFFF2B04C),
+    danger: Color(0xFFFF6E7A),
+    water: [Color(0xFFFF814A), Color(0xFF992C00)],
   );
 
   static const light = AppPalette(
-    bg: Color(0xFFF4F3F9),
-    surface: Color(0xFFFFFFFF),
-    surface2: Color(0xFFF6F5FB),
-    surface3: Color(0xFFEBE9F3),
-    border: Color(0x14000000),
-    borderStrong: Color(0x29000000),
-    text: Color(0xFF13121E),
-    muted: Color(0xFF54526A),
-    // White surface, so no headroom: darker than it looks like it should be.
-    faint: Color(0xFF646279),
-    violet: Color(0xFF5A33E6),
-    // Foreground accents get darker, not lighter, on white.
-    violetSoft: Color(0xFF4A25CF),
+    bg: Color(0xFFEAE9E4),
+    surface: Color(0xFFF8F7F3),
+    surface2: Color(0xFFF0EFEA),
+    surface3: Color(0xFFE3E2DB),
+    border: Color(0x18000000),
+    borderStrong: Color(0x2E000000),
+    text: Color(0xFF141413),
+    muted: Color(0xFF52514D),
+    // Warm alabaster surface: darker than it looks like it should be.
+    faint: Color(0xFF63625D),
+    // Deep signal orange fill (white text sits on it at > 5.1:1).
+    violet: Color(0xFFC93B00),
+    // Foreground accents get darker, not lighter, on light surfaces.
+    violetSoft: Color(0xFFB03300),
     // Deep enough to clear 4.5:1 on a 9% disc of itself.
-    mint: Color(0xFF0A7550),
-    sky: Color(0xFF0F6D94),
-    amber: Color(0xFF946000),
-    danger: Color(0xFFC22D47),
-    water: [Color(0xFF9B84F7), Color(0xFF5A33E6)],
+    mint: Color(0xFF0A734E),
+    sky: Color(0xFF0E6A96),
+    amber: Color(0xFF905900),
+    danger: Color(0xFFBF2B3E),
+    water: [Color(0xFFFF814A), Color(0xFFC93B00)],
   );
 
   @override

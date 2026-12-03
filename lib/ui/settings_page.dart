@@ -22,11 +22,16 @@ import 'update_prompt.dart';
 import 'widgets.dart';
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage(
-      {super.key, required this.state, required this.onOpenLogs});
+  const SettingsPage({
+    super.key,
+    required this.state,
+    required this.onOpenLogs,
+    this.onClose,
+  });
 
   final AppState state;
   final VoidCallback onOpenLogs;
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) => PageBody(state: state, builder: _build);
@@ -42,6 +47,7 @@ class SettingsPage extends StatelessWidget {
     return PageFrame(
       title: l10n.settingsTitle,
       subtitle: l10n.settingsSubtitle,
+      onClose: onClose,
       children: [
         SettingGroup(
           title: l10n.settingsSubscriptions,

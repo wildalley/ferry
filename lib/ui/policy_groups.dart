@@ -16,9 +16,14 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class PolicyGroupsSection extends StatelessWidget {
-  const PolicyGroupsSection({super.key, required this.state});
+  const PolicyGroupsSection({
+    super.key,
+    required this.state,
+    this.onHoverNode,
+  });
 
   final AppState state;
+  final ValueChanged<String?>? onHoverNode;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +46,12 @@ class PolicyGroupsSection extends StatelessWidget {
           _EmptyGroups(onAdd: () => _addGroup(context, state))
         else ...[
           for (final group in groups)
-            _GroupRow(key: ValueKey(group.id), state: state, group: group),
+            _GroupRow(
+              key: ValueKey(group.id),
+              state: state,
+              group: group,
+              onHoverNode: onHoverNode,
+            ),
           const SizedBox(height: Gap.xs),
           Text(
             l10n.rulesGroupsNote,
@@ -103,10 +113,16 @@ class _EmptyGroups extends StatelessWidget {
 }
 
 class _GroupRow extends StatelessWidget {
-  const _GroupRow({super.key, required this.state, required this.group});
+  const _GroupRow({
+    super.key,
+    required this.state,
+    required this.group,
+    this.onHoverNode,
+  });
 
   final AppState state;
   final PolicyGroup group;
+  final ValueChanged<String?>? onHoverNode;
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +138,12 @@ class _GroupRow extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 9),
-      child: Panel(
+      child: MouseRegion(
+        onEnter: onHoverNode == null || node == null
+            ? null
+            : (_) => onHoverNode!(node.id),
+        onExit: onHoverNode == null ? null : (_) => onHoverNode!(null),
+        child: Panel(
         onTap: () => _pickNode(context, state, group),
         padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
         child: Row(
@@ -214,6 +235,7 @@ class _GroupRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

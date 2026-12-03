@@ -91,6 +91,7 @@ class Importer {
     bool viaLocalProxy = false,
     int? localProxyPort,
     String? localProxySecret,
+    String? userAgent,
   }) async {
     _checkInputSize(text);
     final trimmed = text.trim();
@@ -110,6 +111,7 @@ class Importer {
         viaLocalProxy: viaLocalProxy,
         localProxyPort: localProxyPort,
         localProxySecret: localProxySecret,
+        userAgent: userAgent,
       );
     }
 

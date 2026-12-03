@@ -469,8 +469,12 @@ class AppState extends ChangeNotifier {
   Future<void> applySettings(AppSettings settings) =>
       _applySettingsIntent(settings);
 
-  Future<void> importFromText(String text, {String? name}) =>
-      _importFromTextIntent(text, name: name);
+  Future<void> importFromText(
+    String text, {
+    String? name,
+    String? userAgent,
+  }) =>
+      _importFromTextIntent(text, name: name, userAgent: userAgent);
   Future<void> importFromFile(String path, {String? name}) =>
       _importFromFileIntent(path, name: name);
   Future<void> refreshSubscription(

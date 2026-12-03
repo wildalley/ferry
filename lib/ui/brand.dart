@@ -21,10 +21,10 @@ class BrandMark extends StatelessWidget {
       );
 }
 
-/// The brand plate: violet, lit from the upper left. Fixed rather than read
-/// from the theme so the mark in the app matches the launcher icon exactly.
-const brandPlateLight = Color(0xFF8A66FF);
-const brandPlateDark = Color(0xFF5A33E6);
+/// The brand plate: signal orange, lit from the upper left. Fixed rather than
+/// read from the theme so the mark in the app matches the launcher icon.
+const brandPlateLight = Color(0xFFFF6B2B);
+const brandPlateDark = Color(0xFFD44000);
 
 /// Paints the mark — a paper plane over a wave — into a [size] square.
 ///

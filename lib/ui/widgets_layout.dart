@@ -285,6 +285,7 @@ class PageFrame extends StatelessWidget {
     required this.children,
     this.subtitle,
     this.trailing,
+    this.onClose,
     this.onRefresh,
     this.fill = false,
     this.slivers = const [],
@@ -293,6 +294,9 @@ class PageFrame extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? trailing;
+
+  /// Optional close callback shown when hosted inside a spatial floating sheet.
+  final VoidCallback? onClose;
   final List<Widget> children;
   final Future<void> Function()? onRefresh;
 
@@ -319,12 +323,14 @@ class PageFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context).width;
     final wide = screen >= 1100;
+    final desktop = screen >= 840;
     // A phone gets 16px gutters: 24 on each side of a 360px screen spends an
     // eighth of the width on margin and clips every row's name before it has to.
     final phone = screen < 600;
     final padding = phone
-        ? const EdgeInsets.fromLTRB(16, 10, 16, 24)
-        : const EdgeInsets.fromLTRB(Gap.xl, 22, Gap.xl, 28);
+        ? const EdgeInsets.fromLTRB(16, 10, 16, 20)
+        : const EdgeInsets.fromLTRB(Gap.xl, 18, Gap.xl, 24);
+    final palette = context.palette;
 
     // A toolbar-height header rather than a hero: on a dashboard the title
     // only says where you are, and the 36px display line it used to be pushed
@@ -344,11 +350,11 @@ class PageFrame extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontSize: wide ? 26 : (phone ? 21 : 23),
+                          fontSize: wide ? 22 : (phone ? 19 : 21),
                         ),
                   ),
                   if (subtitle != null) ...[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Text(
                       subtitle!,
                       maxLines: 1,
@@ -360,11 +366,39 @@ class PageFrame extends StatelessWidget {
               ),
             ),
             ?trailing,
+            if (onClose != null) ...[
+              const SizedBox(width: Gap.xs),
+              InkWell(
+                onTap: onClose,
+                borderRadius: BorderRadius.circular(999),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (desktop) ...[
+                        Text(
+                          'ESC',
+                          style: monoStyle(
+                            size: 9.5,
+                            color: palette.faint,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Icon(Icons.close_rounded, size: 17, color: palette.muted),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
         // Air instead of a rule: the panels below carry their own edges, and
         // a full-width line over them read as a second header bar.
-        SizedBox(height: phone ? Gap.lg : Gap.xl),
+        SizedBox(height: phone ? Gap.md : Gap.lg),
       ],
     );
 

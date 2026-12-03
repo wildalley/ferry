@@ -14,9 +14,16 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class RulesPage extends StatelessWidget {
-  const RulesPage({super.key, required this.state});
+  const RulesPage({
+    super.key,
+    required this.state,
+    this.onClose,
+    this.onHoverNode,
+  });
 
   final AppState state;
+  final VoidCallback? onClose;
+  final ValueChanged<String?>? onHoverNode;
 
   @override
   Widget build(BuildContext context) => PageBody(state: state, builder: _build);
@@ -29,6 +36,7 @@ class RulesPage extends StatelessWidget {
     return PageFrame(
       title: l10n.rulesTitle,
       subtitle: l10n.rulesHowRouted,
+      onClose: onClose,
       children: [
         Panel(
           child: Column(
@@ -55,7 +63,7 @@ class RulesPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 22),
-        PolicyGroupsSection(state: state),
+        PolicyGroupsSection(state: state, onHoverNode: onHoverNode),
         const SizedBox(height: 22),
         // Above the built-in list, because that is where they are matched: the
         // config renders these first, so a rule the user typed beats the bundled

@@ -7,21 +7,36 @@ extension _AppStateImport on AppState {
   // ------------------------------------------------------------------ import
 
   /// Imports pasted text: subscription URL, share links, or sing-box JSON.
-  Future<void> _importFromTextIntent(String text, {String? name}) => _enqueue(
-        () => _importFromText(text, name: name),
+  Future<void> _importFromTextIntent(
+    String text, {
+    String? name,
+    String? userAgent,
+  }) =>
+      _enqueue(
+        () => _importFromText(text, name: name, userAgent: userAgent),
         busy: true,
       );
 
-  Future<void> _importFromText(String text, {String? name}) async {
+  Future<void> _importFromText(
+    String text, {
+    String? name,
+    String? userAgent,
+  }) async {
     try {
       final trimmed = text.trim();
       final isUrl =
           trimmed.startsWith('http://') || trimmed.startsWith('https://');
+      final trimmedAgent = userAgent?.trim();
+      final effectiveAgent =
+          isUrl && trimmedAgent != null && trimmedAgent.isNotEmpty
+              ? trimmedAgent
+              : null;
       final subscription = Subscription(
         id: _newId(),
         name: name?.trim().isNotEmpty == true ? name!.trim() : 'Imported',
         kind: isUrl ? SubscriptionKind.remote : SubscriptionKind.manual,
         url: isUrl ? trimmed : null,
+        userAgent: effectiveAgent,
       );
 
       final result = await _importer.importText(
@@ -30,6 +45,7 @@ extension _AppStateImport on AppState {
         viaLocalProxy: isConnected,
         localProxyPort: _localProxyPort,
         localProxySecret: _localProxySecret,
+        userAgent: effectiveAgent,
       );
       await _absorb(subscription, result);
     } on Object catch (error) {

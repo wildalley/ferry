@@ -42,26 +42,31 @@ class UpdateBanner extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: Gap.md),
       child: Panel(
         accent: palette.violetSoft,
-        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
         child: Row(
           children: [
             Icon(Icons.system_update_alt_rounded,
-                size: 22, color: palette.violetSoft),
-            const SizedBox(width: Gap.md),
+                size: 18, color: palette.violetSoft),
+            const SizedBox(width: Gap.sm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     l10n.updateBannerTitle(release.tag),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     l10n.updateBannerBody,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -69,14 +74,20 @@ class UpdateBanner extends StatelessWidget {
             ),
             TextButton(
               onPressed: state.dismissUpdate,
-              style: TextButton.styleFrom(foregroundColor: palette.muted),
+              style: TextButton.styleFrom(
+                foregroundColor: palette.muted,
+                minimumSize: const Size(0, 32),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
               child: Text(l10n.actionLater),
             ),
+            const SizedBox(width: 2),
             FilledButton(
               onPressed: () => openReleasePage(context, release.url),
               style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 38),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                minimumSize: const Size(0, 32),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: const StadiumBorder(),
               ),
               child: Text(l10n.actionView),
             ),

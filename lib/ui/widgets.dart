@@ -6,9 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import 'chart_painting.dart';
+import 'flag_badge.dart';
 import 'tide_gauge.dart' show AccentBar;
 import 'theme.dart';
 
+export 'flag_badge.dart' show CircularFlagBadge, normalizeRegionCode;
 export 'tide_gauge.dart' show AccentBar;
 
 part 'widgets_layout.dart';

@@ -21,7 +21,7 @@ import 'package:ferry/ui/brand.dart';
 final _run = Platform.environment['RENDER_ICONS'] == '1';
 
 /// The disconnected tray icon: the same mark, greyed.
-const _mutedPlate = [Color(0xFF8E8DA3), Color(0xFF5F5E70)];
+const _mutedPlate = [Color(0xFF8A8884), Color(0xFF5B5956)];
 
 Future<Uint8List> _png(int size, void Function(Canvas, double) draw) async {
   final recorder = ui.PictureRecorder();

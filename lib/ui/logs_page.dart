@@ -10,9 +10,10 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class LogsPage extends StatefulWidget {
-  const LogsPage({super.key, required this.state});
+  const LogsPage({super.key, required this.state, this.onClose});
 
   final AppState state;
+  final VoidCallback? onClose;
 
   @override
   State<LogsPage> createState() => _LogsPageState();
@@ -119,6 +120,7 @@ class _LogsPageState extends State<LogsPage> {
       subtitle: logs.isEmpty
           ? l10n.logsNothingLogged
           : l10n.logsEntryCount(logs.length),
+      onClose: widget.onClose,
       trailing: Row(
         children: [
           IconButton(

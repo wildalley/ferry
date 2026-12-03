@@ -4,9 +4,11 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/importer.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import 'qr_import.dart';
+import 'subscription_sheet.dart' show subscriptionUserAgentPresets;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -48,6 +50,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   late final _contentController =
       TextEditingController(text: widget.initialText);
   final _nameController = TextEditingController();
+  final _userAgentController = TextEditingController();
   var _kind = _ImportKind.paste;
   var _submitting = false;
 
@@ -55,6 +58,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   void initState() {
     super.initState();
     _contentController.addListener(_contentChanged);
+    _userAgentController.addListener(_contentChanged);
   }
 
   void _contentChanged() => setState(() {});
@@ -63,6 +67,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   void dispose() {
     _contentController.dispose();
     _nameController.dispose();
+    _userAgentController.dispose();
     super.dispose();
   }
 
@@ -72,12 +77,16 @@ class _ImportSheetState extends State<_ImportSheet> {
 
     setState(() => _submitting = true);
     final name = _nameController.text.trim();
+    final userAgent = _userAgentController.text.trim();
     if (_kind == _ImportKind.file) {
       await widget.state
           .importFromFile(content, name: name.isEmpty ? null : name);
     } else {
-      await widget.state
-          .importFromText(content, name: name.isEmpty ? null : name);
+      await widget.state.importFromText(
+        content,
+        name: name.isEmpty ? null : name,
+        userAgent: userAgent.isEmpty ? null : userAgent,
+      );
     }
     if (!mounted) return;
     setState(() => _submitting = false);
@@ -109,7 +118,11 @@ class _ImportSheetState extends State<_ImportSheet> {
 
     return Padding(
       padding: EdgeInsets.only(bottom: insets),
-      child: SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.92,
+        ),
+        child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.md, Gap.xl, Gap.xxl),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -200,6 +213,39 @@ class _ImportSheetState extends State<_ImportSheet> {
               controller: _nameController,
               decoration: InputDecoration(hintText: l10n.importNameOptional),
             ),
+            if (_kind == _ImportKind.paste) ...[
+              const SizedBox(height: Gap.lg),
+              SectionLabel(l10n.subscriptionUserAgent),
+              TextField(
+                controller: _userAgentController,
+                autocorrect: false,
+                enableSuggestions: false,
+                style: monoStyle(size: 12, color: palette.text),
+                decoration: InputDecoration(
+                  hintText: Importer.defaultUserAgent,
+                  helperText: l10n.subscriptionUserAgentHelp,
+                  helperMaxLines: 2,
+                ),
+              ),
+              const SizedBox(height: Gap.sm),
+              Wrap(
+                spacing: Gap.sm,
+                runSpacing: Gap.sm,
+                children: [
+                  for (final preset in subscriptionUserAgentPresets)
+                    ChoiceChip(
+                      label: Text(preset),
+                      selected: _userAgentController.text.trim() == preset,
+                      showCheckmark: false,
+                      onSelected: (_) {
+                        final current = _userAgentController.text.trim();
+                        _userAgentController.text =
+                            current == preset ? '' : preset;
+                      },
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: Gap.xl),
             SizedBox(
               width: double.infinity,
@@ -222,6 +268,7 @@ class _ImportSheetState extends State<_ImportSheet> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

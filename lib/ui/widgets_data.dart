@@ -395,10 +395,9 @@ class PageBody extends StatelessWidget {
 
 /// A region's flag, from its two-letter code.
 ///
-/// Drawn as the emoji the code spells in regional indicators, which every
-/// platform this app ships on renders as a flag — except Windows, whose emoji
-/// font has no flags and would print two boxed letters. There, and for anything
-/// that is not two ASCII letters, the code itself is shown in [fallbackStyle].
+/// Rendered as a flat matte-tuned circular vector flag via [CircularFlagBadge]
+/// so Windows, Linux, and Android show identical crisp graphics with zero
+/// emoji dependency. Unrecognised codes fall back to [fallbackStyle] text.
 class RegionFlag extends StatelessWidget {
   const RegionFlag({
     super.key,
@@ -425,26 +424,10 @@ class RegionFlag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final emoji = Theme.of(context).platform == TargetPlatform.windows
-        ? null
-        : emojiFor(code);
-    if (emoji == null) return Text(code, style: fallbackStyle);
-    return Semantics(
-      label: code,
-      child: ExcludeSemantics(
-        child: Text(
-          emoji,
-          style: TextStyle(
-            fontSize: size,
-            height: 1,
-            fontFamilyFallback: const [
-              'Noto Color Emoji',
-              'Apple Color Emoji',
-              'Segoe UI Emoji',
-            ],
-          ),
-        ),
-      ),
-    );
+    if (CircularFlagBadge.supports(code)) {
+      return CircularFlagBadge(code: code, size: size);
+    }
+    final upper = normalizeRegionCode(code);
+    return Text(upper, style: fallbackStyle);
   }
 }

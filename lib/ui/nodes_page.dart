@@ -28,9 +28,16 @@ String _filterLabel(L10n l10n, _NodeFilter filter) => switch (filter) {
 const _manualSource = '';
 
 class NodesPage extends StatefulWidget {
-  const NodesPage({super.key, required this.state});
+  const NodesPage({
+    super.key,
+    required this.state,
+    this.onClose,
+    this.onHoverNode,
+  });
 
   final AppState state;
+  final VoidCallback? onClose;
+  final ValueChanged<String?>? onHoverNode;
 
   @override
   State<NodesPage> createState() => _NodesPageState();
@@ -153,6 +160,7 @@ class _NodesPageState extends State<NodesPage> {
       subtitle: state.nodes.isEmpty
           ? l10n.nodesNothingImported
           : l10n.nodesSubtitle(state.nodes.length, state.subscriptions.length),
+      onClose: widget.onClose,
       trailing: Row(
         children: [
           // Left of the probe button, because it reads the figures that one
@@ -212,6 +220,7 @@ class _NodesPageState extends State<NodesPage> {
                 nodes: grouped[subscription.id] ?? const [],
                 collapsed: !expanded(subscription.id),
                 onToggle: () => _toggleSource(subscription.id),
+                onHoverNode: widget.onHoverNode,
               ),
           if (grouped.containsKey(null) &&
               (source == null || source == _manualSource)) ...[
@@ -230,7 +239,13 @@ class _NodesPageState extends State<NodesPage> {
               ),
             ),
             if (expanded(_manualSource))
-              _NodeGroup(rows: _nodeRows(state, grouped[null]!).toList()),
+              _NodeGroup(
+                rows: _nodeRows(
+                  state,
+                  grouped[null]!,
+                  onHoverNode: widget.onHoverNode,
+                ).toList(),
+              ),
             const SliverToBoxAdapter(child: SizedBox(height: 22)),
           ],
           if (nodes.isEmpty)
@@ -387,6 +402,7 @@ class _SubscriptionSection extends StatelessWidget {
     required this.nodes,
     required this.collapsed,
     required this.onToggle,
+    this.onHoverNode,
   });
 
   final AppState state;
@@ -396,6 +412,7 @@ class _SubscriptionSection extends StatelessWidget {
   /// Folded away: the header stays, its rows do not.
   final bool collapsed;
   final VoidCallback onToggle;
+  final ValueChanged<String?>? onHoverNode;
 
   @override
   Widget build(BuildContext context) {
@@ -504,7 +521,9 @@ class _SubscriptionSection extends StatelessWidget {
       sliver: _NodeGroup(
         header: header,
         accent: failure != null ? palette.amber : null,
-        rows: collapsed ? const [] : _nodeRows(state, nodes).toList(),
+        rows: collapsed
+            ? const []
+            : _nodeRows(state, nodes, onHoverNode: onHoverNode).toList(),
       ),
     );
   }
@@ -694,7 +713,11 @@ class _AutoRow extends StatelessWidget {
 /// Include the name to keep aliases stable when sorting/filtering, then count
 /// identical copies so even repeated names remain distinct. The endpoint ID
 /// used for proxy selection and persisted data stays untouched.
-Iterable<Widget> _nodeRows(AppState state, List<ProxyNode> nodes) sync* {
+Iterable<Widget> _nodeRows(
+  AppState state,
+  List<ProxyNode> nodes, {
+  ValueChanged<String?>? onHoverNode,
+}) sync* {
   final occurrences = <(String?, String, String), int>{};
   for (final node in nodes) {
     final identity = (node.subscriptionId, node.id, node.name);
@@ -704,22 +727,24 @@ Iterable<Widget> _nodeRows(AppState state, List<ProxyNode> nodes) sync* {
       key: ValueKey((identity, occurrence)),
       state: state,
       node: node,
+      onHoverNode: onHoverNode,
     );
   }
 }
 
-/// Hit box for the star and chain buttons on a node row.
-///
-/// 36px rather than the compact default's 40-plus: the two of them were
-/// taking a fifth of a phone row and squeezing the node's name to "Singapore ·
-/// Premiu…". Still a comfortable pointer and thumb target.
 const _rowAction = BoxConstraints.tightFor(width: 36, height: 36);
 
 class _NodeRow extends StatelessWidget {
-  const _NodeRow({super.key, required this.state, required this.node});
+  const _NodeRow({
+    super.key,
+    required this.state,
+    required this.node,
+    this.onHoverNode,
+  });
 
   final AppState state;
   final ProxyNode node;
+  final ValueChanged<String?>? onHoverNode;
 
   @override
   Widget build(BuildContext context) {
@@ -728,49 +753,53 @@ class _NodeRow extends StatelessWidget {
     final selected = state.selectedNodeId == node.id;
     final color = latencyColor(palette, node.latencyMs);
     final region = node.regionCode;
-    // A phone folds the star and chain buttons into one menu: side by side
-    // they took a fifth of the row and cut most names short. Their state
-    // moves next to the name, where it costs nothing when it is off.
     final compact = MediaQuery.sizeOf(context).width < 600;
     final chained = node.detourNodeId != null;
 
-    // The list re-sorts under the user when a latency sweep lands, so the row
-    // slides from its old place rather than appearing in its new one.
     return ReorderSlide(
-      child: _RowSurface(
-        onTap: () => state.selectNode(node),
-        onLongPress: () => _showNodeActions(context, state, node),
-        selected: selected,
-        child: Row(
-          children: [
-            // The region's flag replaces the generic server icon when the name
-            // gives one away; nodes whose region we cannot read keep the icon
-            // rather than showing a guess.
-            AnimatedContainer(
-              duration: motionOf(context, Motion.normal),
-              curve: Motion.curve,
-              width: 38,
-              height: 38,
-              alignment: Alignment.center,
-              // Neutral: latency already has a colour on the right of the row,
-              // and a tile tinted the same way said it twice, louder.
-              decoration: BoxDecoration(
-                color: selected ? palette.surface3 : palette.surface2,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                border: Border.all(color: palette.border),
+      child: MouseRegion(
+        onEnter: onHoverNode == null ? null : (_) => onHoverNode!(node.id),
+        onExit: onHoverNode == null ? null : (_) => onHoverNode!(null),
+        child: _RowSurface(
+          onTap: () => state.selectNode(node),
+          onLongPress: () => _showNodeActions(context, state, node),
+          selected: selected,
+          child: Row(
+            children: [
+              // Circular flat vector flag badge without redundant square tile.
+              SizedBox(
+                width: 34,
+                height: 34,
+                child: Center(
+                  child: region == null
+                      ? Container(
+                          width: 30,
+                          height: 30,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? palette.surface3
+                                : palette.surface2,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: palette.border),
+                          ),
+                          child: Icon(
+                            Icons.dns_outlined,
+                            color: palette.muted,
+                            size: 15,
+                          ),
+                        )
+                      : RegionFlag(
+                          code: region,
+                          size: 24,
+                          fallbackStyle: monoStyle(
+                            size: 11,
+                            color: selected ? palette.text : palette.muted,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                ),
               ),
-              child: region == null
-                  ? Icon(Icons.dns_outlined, color: palette.muted, size: 18)
-                  : RegionFlag(
-                      code: region,
-                      size: 20,
-                      fallbackStyle: monoStyle(
-                        size: 12,
-                        color: selected ? palette.text : palette.muted,
-                        weight: FontWeight.w500,
-                      ),
-                    ),
-            ),
             const SizedBox(width: Gap.md),
             Expanded(
               child: Column(
@@ -922,6 +951,7 @@ class _NodeRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }
