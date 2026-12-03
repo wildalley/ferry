@@ -39,6 +39,7 @@ class Storage {
   static const _kPolicyGroups = 'policy_groups.v1';
   static const _kUpdateCheckedAt = 'update_checked_at.v1';
   static const _kUpdateDismissed = 'update_dismissed.v1';
+  static const _kAndroidTunStackMigrated = 'android_tun_stack_migrated.v1';
 
   /// Which store holds the credentials on this install. Absent means the
   /// platform vault; [_backendDevice] is written once, when the Android
@@ -55,18 +56,22 @@ class Storage {
   static Future<Storage> open({
     SecretStore? secrets,
     SecretStore Function(SharedPreferences prefs)? deviceFallback,
+    bool? android,
   }) async {
     final prefs = await SharedPreferences.getInstance();
+    final isAndroid = android ?? Platform.isAndroid;
     final fallback =
-        deviceFallback ?? (Platform.isAndroid ? DeviceSecretStore.new : null);
+        deviceFallback ?? (isAndroid ? DeviceSecretStore.new : null);
     if (fallback != null && prefs.getString(_kSecretBackend) == _backendDevice) {
       final storage = Storage._(prefs, fallback(prefs));
       await storage._migrateSecrets();
+      if (isAndroid) await storage._migrateAndroidTunStack();
       return storage;
     }
     final storage = Storage._(prefs, secrets ?? const PlatformSecretStore());
     try {
       await storage._migrateSecrets();
+      if (isAndroid) await storage._migrateAndroidTunStack();
       return storage;
     } on SecureStorageUnavailable catch (error) {
       // Once the vault has held the data, switching stores would present an
@@ -82,8 +87,25 @@ class Storage {
       }
       final device = Storage._(prefs, fallback(prefs));
       await device._migrateSecrets();
+      if (isAndroid) await device._migrateAndroidTunStack();
       return device;
     }
+  }
+
+  /// One-time migration off the legacy `mixed` TUN stack default on Android.
+  ///
+  /// On Android 14+ / ColorOS and similar OEM kernels, `mixed` routes TCP
+  /// through sing-tun's `system` stack, whose local packet reinjection can hang
+  /// every TCP connection at SYN-SENT while UDP still succeeds. Switching once
+  /// to userspace `gvisor` repairs upgraded installs without overriding any
+  /// explicit choice the user makes afterwards.
+  Future<void> _migrateAndroidTunStack() async {
+    if (_prefs.getBool(_kAndroidTunStackMigrated) == true) return;
+    final current = readSettings();
+    if (current.tunStack == TunStack.mixed) {
+      await writeSettings(current.copyWith(tunStack: TunStack.gvisor));
+    }
+    await _prefs.setBool(_kAndroidTunStackMigrated, true);
   }
 
   static const _invalidData = 'invalid-data';

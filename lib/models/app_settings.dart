@@ -77,7 +77,7 @@ enum TunStack {
 
   static TunStack fromTag(String? value) => TunStack.values.firstWhere(
         (item) => item.tag == value,
-        orElse: () => TunStack.mixed,
+        orElse: () => TunStack.gvisor,
       );
 }
 
@@ -117,7 +117,7 @@ class AppSettings {
     this.blockAds = true,
     this.bypassLan = true,
     this.fakeIp = false,
-    this.tunStack = TunStack.mixed,
+    this.tunStack = TunStack.gvisor,
     this.systemProxy = false,
     this.localProxyAuth = false,
     this.logLevel = LogLevel.info,

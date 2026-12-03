@@ -239,7 +239,9 @@ class _AppShellState extends State<AppShell> {
                 ),
               );
             } else {
-              final topInset = (constraints.maxHeight * 0.08).clamp(44.0, 82.0);
+              final topPad = MediaQuery.paddingOf(context).top;
+              final topInset =
+                  topPad + (constraints.maxHeight * 0.07).clamp(44.0, 74.0);
               floatingSheet = Positioned(
                 top: topInset,
                 left: 0,
@@ -397,6 +399,7 @@ class _MobileCompactTopStatus extends StatelessWidget {
       listenable: state,
       builder: (context, _) {
         final connected = state.isConnected;
+        final dark = Theme.of(context).brightness == Brightness.dark;
         final accent = connected ? palette.violetSoft : palette.faint;
         final selectedNode = state.selectedNode;
         final geo = selectedNode != null ? geoForNode(selectedNode) : null;
@@ -405,42 +408,54 @@ class _MobileCompactTopStatus extends StatelessWidget {
             : (geo?.iata ?? selectedNode?.protocol.label ?? 'FERRY');
         final latency = selectedNode?.latencyMs;
         return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-          child: Row(
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
-                ),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: palette.surface.withValues(alpha: dark ? .82 : .88),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: palette.border),
               ),
-              const SizedBox(width: 8),
-              Text(
-                connected ? l10n.stageConnected : l10n.stageDisconnected,
-                style: monoStyle(
-                  size: 11,
-                  weight: FontWeight.w600,
-                  color: accent,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  latency != null && latency >= 0
-                      ? '$badge · ${latency}ms'
-                      : badge,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: monoStyle(
-                    size: 11,
-                    weight: FontWeight.w600,
-                    color: palette.muted,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      shape: BoxShape.circle,
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Text(
+                    connected ? l10n.stageConnected : l10n.stageDisconnected,
+                    style: monoStyle(
+                      size: 11,
+                      weight: FontWeight.w600,
+                      color: accent,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      latency != null && latency >= 0
+                          ? '$badge · ${latency}ms'
+                          : badge,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: monoStyle(
+                        size: 11,
+                        weight: FontWeight.w600,
+                        color: palette.muted,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         );
       },

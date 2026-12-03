@@ -5,7 +5,6 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.os.Build
 import android.system.OsConstants
 import io.nekohasekai.libbox.InterfaceUpdateListener
@@ -218,6 +217,8 @@ class BoxPlatform(private val service: SingBoxVpnService) : PlatformInterface {
     // ---------------------------------------------------- default interface
 
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile
+    private var defaultNetwork: Network? = null
 
     override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
         val callback = object : ConnectivityManager.NetworkCallback() {
@@ -231,21 +232,26 @@ class BoxPlatform(private val service: SingBoxVpnService) : PlatformInterface {
             ) = notify(network)
 
             override fun onLost(network: Network) {
-                listener.updateDefaultInterface("", -1, false, false)
+                if (defaultNetwork == network) {
+                    defaultNetwork = null
+                    listener.updateDefaultInterface("", -1, false, false)
+                }
             }
 
             private fun notify(network: Network) {
+                val capabilities = connectivity.getNetworkCapabilities(network) ?: return
+                if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return
                 val properties = connectivity.getLinkProperties(network) ?: return
                 val name = properties.interfaceName ?: return
+                defaultNetwork = network
                 val java = runCatching { JavaNetworkInterface.getByName(name) }.getOrNull()
-                val capabilities = connectivity.getNetworkCapabilities(network)
-                val expensive = capabilities?.hasCapability(
+                val expensive = !capabilities.hasCapability(
                     NetworkCapabilities.NET_CAPABILITY_NOT_METERED
-                )?.not() ?: false
+                )
                 val constrained = if (Build.VERSION.SDK_INT >= 30) {
-                    capabilities?.hasCapability(
+                    !capabilities.hasCapability(
                         NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED
-                    )?.not() ?: false
+                    )
                 } else {
                     false
                 }
@@ -253,20 +259,24 @@ class BoxPlatform(private val service: SingBoxVpnService) : PlatformInterface {
             }
         }
         networkCallback = callback
-        connectivity.registerNetworkCallback(
-            NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build(),
-            callback,
-        )
-        // Report the current default immediately so sing-box does not wait for
-        // the first network change.
+        // minSdk is 24, where registerDefaultNetworkCallback tracks only the
+        // system's underlying default network (never our own tun0 VPN).
+        connectivity.registerDefaultNetworkCallback(callback)
+        // Report the current non-VPN default immediately so sing-box does not
+        // wait for the first network change.
         connectivity.activeNetwork?.let { network ->
-            val name = connectivity.getLinkProperties(network)?.interfaceName
-            if (name != null) {
-                val index = runCatching { JavaNetworkInterface.getByName(name).index }
-                    .getOrDefault(-1)
-                listener.updateDefaultInterface(name, index, false, false)
+            val capabilities = connectivity.getNetworkCapabilities(network)
+            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) {
+                val name = connectivity.getLinkProperties(network)?.interfaceName
+                if (name != null) {
+                    defaultNetwork = network
+                    val index = runCatching { JavaNetworkInterface.getByName(name).index }
+                        .getOrDefault(-1)
+                    val expensive = capabilities?.hasCapability(
+                        NetworkCapabilities.NET_CAPABILITY_NOT_METERED
+                    )?.not() ?: false
+                    listener.updateDefaultInterface(name, index, expensive, false)
+                }
             }
         }
     }
@@ -274,6 +284,7 @@ class BoxPlatform(private val service: SingBoxVpnService) : PlatformInterface {
     override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
         networkCallback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }
         networkCallback = null
+        defaultNetwork = null
     }
 
     // --------------------------------------------------------------- unused

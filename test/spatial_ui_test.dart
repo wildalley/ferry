@@ -229,4 +229,24 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('Android TUN stack default and migration', () {
+    test('defaults to gVisor and migrates legacy mixed once on Android',
+        () async {
+      expect(const AppSettings().tunStack, TunStack.gvisor);
+
+      SharedPreferences.setMockInitialValues({
+        'settings.v1': '{"tun_stack":"mixed"}',
+      });
+      final migrated = await Storage.open(android: true);
+      expect(migrated.readSettings().tunStack, TunStack.gvisor);
+
+      // An explicit user choice afterwards must be preserved across restarts.
+      await migrated.writeSettings(
+        migrated.readSettings().copyWith(tunStack: TunStack.mixed),
+      );
+      final reopened = await Storage.open(android: true);
+      expect(reopened.readSettings().tunStack, TunStack.mixed);
+    });
+  });
 }
