@@ -78,3 +78,50 @@ root cause and day-long stability remain unconfirmed; resolving those requires a
 longer run and, if necessary, native allocation profiling. Desktop interaction
 tests use mocked platform channels and do not establish behavior across all
 compositors, graphics drivers, or Windows installations.
+
+## Follow-up resolution — 2026-12-07 (v0.5.2)
+
+Live inspection of a long-running Linux client (`0.4.7` on GNOME Wayland)
+confirmed the `sing-box` child remained flat (~76 MiB RSS) and `[anon:dart-heap]`
+remained bounded (10–22 MiB), while `[heap]` grew monotonically by +13–19 KiB/s
+(+72.8 MiB over 2.5 hours) with `ferry` (~16% CPU) and `io.flutter.raster`
+(~7% CPU) rendering continuously in the background.
+
+Root causes identified and reproduced:
+
+1. **Undisposed `TextPainter` inside 60 FPS `CustomPainter.paint()`**:
+   `TideGauge` (in `0.4.7`) created 4 undisposed `TextPainter`s per frame, and
+   `SpatialGlobe` (in `0.5.x`) repeated the pattern for beacon callouts. A
+   3,000-frame headless `flutter_tester` comparison showed `+3,340 KiB` native
+   `[heap]` growth without `dispose()` vs `+0 KiB` once disposed without blur.
+2. **Wayland background rendering & hidden `Offstage` notifications**:
+   Wayland `xdg-shell` does not report `GDK_WINDOW_STATE_ICONIFIED`, so
+   minimizing or occluding a window left `TickerMode` enabled at 60 FPS. Even
+   when hidden to tray or backgrounded on Android, `AppState` continued firing
+   high-frequency traffic/log notifications into the `Offstage` subtree.
+3. **Uncoalesced Clash API pushes & double 60 FPS backdrop**:
+   `/traffic`, `/connections`, and `/memory` emitted 3 separate `ProxyTraffic`
+   events per second on Linux, repeatedly restarting overlapping 60 FPS
+   animations across `ConsoleBackground` and `SpatialGlobe`.
+
+### Changes in v0.5.2
+
+- Cached and explicitly disposed beacon callout `TextPainter`s in
+  `SpatialGlobe`, explicitly disposed `TextPainter`s in `TideGauge`, and
+  disabled redundant `ConsoleBackground` 60 FPS drift animation in `AppShell`.
+- Unified window visibility and Flutter `AppLifecycleState` in `AppState` to
+  defer high-frequency traffic/log UI notifications while hidden or backgrounded
+  (flushing once on resume), and wired `DesktopShell.onWindowBlur()` /
+  `onWindowFocus()` to pause 60 FPS animations while keeping unfocused live
+  readouts updated statically.
+- Coalesced Linux Clash API WebSocket updates into one snapshot per 900 ms
+  window, added `malloc_trim(0)` on GTK window `hide` in
+  `linux/runner/my_application.cc`, and cancelled the Android `EventChannel`
+  subscription in `AndroidProxyController.dispose()`.
+
+### Live verification
+
+After installing the repaired Linux release and running continuously for 1 hour
+46 minutes, process memory showed zero growth and drifted slightly downward
+(`[heap]` 84.7 -> 84.0 MiB, `[anonymous]` 128.5 -> 123.1 MiB, `Private_Dirty`
+244.9 -> 235.0 MiB, `RSS` 435.2 -> 424.9 MiB).

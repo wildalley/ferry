@@ -1,5 +1,19 @@
 # Changelog / 更新日志
 
+## 0.5.2 — 2026-12-07
+
+### 中文
+
+- **彻底修复桌面端长期运行原生内存持续上涨**。在 `SpatialGlobe` 中缓存并复用灯塔标注 `TextPainter`（淘汰与销毁时显式 `dispose()`），同时为 `TideGauge` 补齐 `TextPainter.dispose()`，消除每帧重复创建 Skia/HarfBuzz 段落对象导致的原生 `[heap]` 持续扩张；并关闭 `AppShell` 底层 `ConsoleBackground` 与 3D 地球叠加的双层 60 FPS 全屏重绘。
+- **后台与 Wayland 失焦全面降载**。`AppState` 统一合并桌面窗口隐藏与 `AppLifecycleState` 生命周期可见性，在隐藏到托盘或 Android 切后台时暂停高频流量与日志 UI 通知、恢复显示时一次性补发；桌面端新增监听 `onWindowBlur()` / `onWindowFocus()`，在 GNOME Wayland 最小化或窗口切到后台遮挡时自动停掉 60 FPS 动画并保持实时数字静态更新。
+- **Clash API 推送合并与 Linux 堆内存归还**。Linux 端将 `/traffic`、`/connections`、`/memory` 三路 WebSocket 按 900ms 窗口合并为单次快照推送，避免每秒触发 3 次全链路重建；Linux 窗口隐藏到托盘时主动调用 `malloc_trim(0)` 归还已释放的 glibc 堆页；Android 端 `AndroidProxyController.dispose()` 补齐 `EventChannel` 订阅取消。
+
+### English
+
+- **Fix long-running desktop native memory growth.** Cache and reuse beacon callout `TextPainter`s in `SpatialGlobe` (explicitly disposing evicted/destroyed entries) and dispose `TextPainter`s in `TideGauge`, eliminating per-frame native Skia/HarfBuzz paragraph accumulation on glibc `[heap]`; disable redundant 60 FPS `ConsoleBackground` drift animation underneath `SpatialGlobe`.
+- **Pause hidden UI rebuilds and unfocused desktop animations.** Combine desktop window visibility and Flutter `AppLifecycleState` in `AppState` so hidden desktop windows and backgrounded Android activities defer high-frequency traffic/log UI notifications and flush once on resume; listen to `onWindowBlur()` / `onWindowFocus()` so unfocused or Wayland-minimized windows pause 60 FPS animations while keeping live readouts updated statically.
+- **Coalesce Clash API snapshots and reclaim Linux heap pages.** Coalesce Linux `/traffic`, `/connections`, and `/memory` WebSocket bursts into one merged snapshot per 900ms window, call `malloc_trim(0)` when the Linux GTK window hides to the tray, and cancel the Android `EventChannel` subscription on `AndroidProxyController.dispose()`.
+
 ## 0.5.1 — 2026-12-03
 
 ### 中文

@@ -19,12 +19,13 @@ elevation.
 
 ## Current release
 
-**v0.5.1** switches the default TUN stack to userspace `gVisor` (with a one-time
-Android migration from the legacy `Mixed` default), hardens Android default
-underlying-network tracking against VPN self-reporting, and refines mobile sheet
-top safe-area spacing on top of the v0.5.0 spatial routing UI. All platforms
-continue shipping the **1.14.4-ferry.2** core. See the
-[changelog](CHANGELOG.md#051--2026-12-03).
+**v0.5.2** resolves long-running desktop native memory growth by caching and
+disposing custom-painted `TextPainter`s, pausing 60 FPS animations when desktop
+windows lose focus (including Wayland minimize/occlusion), deferring background
+traffic/log UI rebuilds across desktop and Android, coalescing Linux Clash API
+WebSocket bursts, and trimming glibc heap arenas when hiding to the Linux tray.
+All platforms continue shipping the **1.14.4-ferry.2** core. See the
+[changelog](CHANGELOG.md#052--2026-12-07).
 
 ## Features
 

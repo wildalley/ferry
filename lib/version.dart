@@ -5,4 +5,4 @@
 /// a literal that can drift. Keep in sync with `version:` in `pubspec.yaml`.
 library;
 
-const appVersion = '0.5.1';
+const appVersion = '0.5.2';
