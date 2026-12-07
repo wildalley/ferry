@@ -528,8 +528,12 @@ class LinuxProxyController extends DesktopRuntime implements ProxyController {
 
   void _watchTraffic(ClashApiClient client, {required int session}) {
     _trafficSub?.cancel();
-    _trafficSub =
-        client.traffic(includeConnectionDetails: () => trafficVisible).listen(
+    _trafficSub = client
+        .traffic(
+          includeConnectionDetails: () => trafficVisible,
+          coalesce: const Duration(milliseconds: 900),
+        )
+        .listen(
       (value) {
         if (sessionId == session && identical(_client, client)) {
           emitTraffic(value);

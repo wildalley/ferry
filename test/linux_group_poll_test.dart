@@ -24,7 +24,10 @@ class _SlowClient extends ClashApiClient {
   }
 
   @override
-  Stream<ProxyTraffic> traffic({bool Function()? includeConnectionDetails}) =>
+  Stream<ProxyTraffic> traffic({
+    bool Function()? includeConnectionDetails,
+    Duration coalesce = Duration.zero,
+  }) =>
       const Stream.empty();
 }
 

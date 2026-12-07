@@ -43,7 +43,10 @@ class _Client extends ClashApiClient {
   @override
   Future<ProxyGroup?> group(String tag) async => null;
   @override
-  Stream<ProxyTraffic> traffic({bool Function()? includeConnectionDetails}) =>
+  Stream<ProxyTraffic> traffic({
+    bool Function()? includeConnectionDetails,
+    Duration coalesce = Duration.zero,
+  }) =>
       const Stream.empty();
 }
 

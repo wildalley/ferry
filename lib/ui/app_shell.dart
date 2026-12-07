@@ -184,19 +184,23 @@ class _AppShellState extends State<AppShell> {
                   widget.state,
                   widget.state.trafficChanges,
                 ]),
-                builder: (context, _) => ConsoleBackground(
-                  animate: widget.state.isConnected,
+                builder: (context, child) => ConsoleBackground(
+                  // The SpatialGlobe child already animates live traffic beats;
+                  // keeping the backdrop static avoids a second full-screen
+                  // 60 FPS gradient repaint underneath frosted surfaces.
+                  animate: false,
                   showSignals: widget.state.isConnected,
                   downlink: widget.state.downlinkHistory,
                   uplink: widget.state.uplinkHistory,
                   accent: palette.violetSoft,
-                  child: SpatialGlobe(
-                    state: widget.state,
-                    sheetOpen: sheetOpen,
-                    isMobile: !desktop,
-                    previewNodeId: _previewNodeId,
-                    onSelectNode: (node) => widget.state.selectNode(node),
-                  ),
+                  child: child!,
+                ),
+                child: SpatialGlobe(
+                  state: widget.state,
+                  sheetOpen: sheetOpen,
+                  isMobile: !desktop,
+                  previewNodeId: _previewNodeId,
+                  onSelectNode: (node) => widget.state.selectNode(node),
                 ),
               ),
             );

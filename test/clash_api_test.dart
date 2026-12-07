@@ -518,6 +518,49 @@ void main() {
       await subscription.cancel();
     });
 
+    test('coalesces staggered feed updates within the coalesce window',
+        () async {
+      final sockets = fakeSockets();
+      final api = ClashApiClient(
+        port: server.port,
+        secret: 's3cret',
+        connector: sockets.connect,
+      );
+      final snapshots = <dynamic>[];
+      final subscription = api
+          .traffic(coalesce: const Duration(milliseconds: 60))
+          .listen(snapshots.add);
+      await pumpEventQueue();
+
+      // First frame emits immediately so connect shows figures without lag.
+      sockets.feeds['/traffic']!.add(jsonEncode({'up': 10, 'down': 200}));
+      await pumpEventQueue();
+      expect(snapshots, hasLength(1));
+
+      // Subsequent frames within the window collapse into one merged snapshot.
+      sockets.feeds['/memory']!.add(jsonEncode({'inuse': 4096}));
+      sockets.feeds['/connections']!.add(jsonEncode({
+        'uploadTotal': 500,
+        'downloadTotal': 900,
+        'connections': [
+          {'id': 'a'},
+        ],
+      }));
+      sockets.feeds['/traffic']!.add(jsonEncode({'up': 50, 'down': 800}));
+      await pumpEventQueue();
+      expect(snapshots, hasLength(1));
+
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      expect(snapshots, hasLength(2));
+      expect(snapshots.last.uplink, 50);
+      expect(snapshots.last.downlink, 800);
+      expect(snapshots.last.memory, 4096);
+      expect(snapshots.last.connections, 1);
+
+      await subscription.cancel();
+      api.dispose();
+    });
+
     test('subscribes with the secret, to all three endpoints', () async {
       final sockets = fakeSockets();
       final api = ClashApiClient(

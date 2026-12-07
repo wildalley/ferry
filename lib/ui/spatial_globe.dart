@@ -142,6 +142,9 @@ class _SpatialGlobeState extends State<SpatialGlobe>
   bool _shockActive = false;
   String? _hoveredBeaconId;
   final _hitTargets = <_BeaconHit>[];
+  final _labelCache = _CalloutLabelCache();
+  late final _animationListenable =
+      Listenable.merge([_camera, _beat, _inertia]);
 
   String? _lastFocusKey;
   bool _lastConnected = false;
@@ -222,6 +225,7 @@ class _SpatialGlobeState extends State<SpatialGlobe>
   void dispose() {
     widget.state.removeListener(_onStateChanged);
     widget.state.trafficChanges.removeListener(_onTrafficBeat);
+    _labelCache.dispose();
     _camera.dispose();
     _beat.dispose();
     _inertia.dispose();
@@ -422,7 +426,6 @@ class _SpatialGlobeState extends State<SpatialGlobe>
   Widget build(BuildContext context) {
     final palette = context.palette;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final merged = Listenable.merge([_camera, _beat, _inertia]);
 
     return MouseRegion(
       cursor: _hoveredBeaconId != null
@@ -442,7 +445,7 @@ class _SpatialGlobeState extends State<SpatialGlobe>
         onTapUp: _handleTapUp,
         child: RepaintBoundary(
           child: AnimatedBuilder(
-            animation: merged,
+            animation: _animationListenable,
             builder: (context, _) => CustomPaint(
               size: Size.infinite,
               painter: _GlobePainter(
@@ -469,12 +472,56 @@ class _SpatialGlobeState extends State<SpatialGlobe>
                     : 0,
                 hoveredBeaconId: _hoveredBeaconId,
                 hitTargets: _hitTargets,
+                labelCache: _labelCache,
               ),
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// Bounded cache of laid-out beacon callout [TextPainter]s.
+///
+/// Creating a fresh [TextPainter] inside `paint()` on every 60 FPS frame without
+/// calling `dispose()` leaves native Skia/HarfBuzz paragraphs accumulating on
+/// the C++ heap until finalization. Reusing painters across frames eliminates
+/// both per-frame shaping work and native heap growth.
+class _CalloutLabelCache {
+  final _entries = <(String, int), TextPainter>{};
+
+  TextPainter obtain(String label, Color color) {
+    final key = (label, color.toARGB32());
+    final existing = _entries[key];
+    if (existing != null) return existing;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: monoStyle(size: 9.5, weight: FontWeight.w600, color: color),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    _entries[key] = painter;
+    return painter;
+  }
+
+  void retainOnly(Set<(String, int)> activeKeys) {
+    if (_entries.length == activeKeys.length) return;
+    final stale = [
+      for (final key in _entries.keys)
+        if (!activeKeys.contains(key)) key,
+    ];
+    for (final key in stale) {
+      _entries.remove(key)?.dispose();
+    }
+  }
+
+  void dispose() {
+    for (final painter in _entries.values) {
+      painter.dispose();
+    }
+    _entries.clear();
   }
 }
 
@@ -605,6 +652,7 @@ class _GlobePainter extends CustomPainter {
     required this.shock,
     required this.hoveredBeaconId,
     required this.hitTargets,
+    required this.labelCache,
   });
 
   final AppPalette palette;
@@ -624,6 +672,7 @@ class _GlobePainter extends CustomPainter {
   final double shock;
   final String? hoveredBeaconId;
   final List<_BeaconHit> hitTargets;
+  final _CalloutLabelCache labelCache;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -931,6 +980,7 @@ class _GlobePainter extends CustomPainter {
     }
 
     hitTargets.clear();
+    final activeLabels = <(String, int)>{};
     for (final entry in byRegion.entries) {
       final n = entry.value;
       final geo = regionGeoPoints[entry.key]!;
@@ -964,13 +1014,8 @@ class _GlobePainter extends CustomPainter {
             ? 'RELAY'
             : (latency != null && latency >= 0 ? '${latency}MS' : 'EXIT');
         final label = '${geo.iata}  $suffix';
-        final tp = TextPainter(
-          text: TextSpan(
-            text: label,
-            style: monoStyle(size: 9.5, weight: FontWeight.w600, color: col),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
+        activeLabels.add((label, col.toARGB32()));
+        final tp = labelCache.obtain(label, col);
 
         // Flip callout left near right rim so it never clips under the sheet.
         final flipLeft = px > cx + radius * 0.25;
@@ -995,6 +1040,7 @@ class _GlobePainter extends CustomPainter {
         );
       }
     }
+    labelCache.retainOnly(activeLabels);
   }
 
   @override

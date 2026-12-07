@@ -1,6 +1,9 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
@@ -18,6 +21,13 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
+
+#ifdef __GLIBC__
+// Return freed C++ heap arenas back to the OS when the window hides to tray.
+static void window_hide_trim_cb(GtkWidget* widget, gpointer user_data) {
+  malloc_trim(0);
+}
+#endif
 
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
@@ -77,6 +87,9 @@ static void my_application_activate(GApplication* application) {
   // Requires the view to be realized so we can start rendering.
   g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb),
                            self);
+#ifdef __GLIBC__
+  g_signal_connect(window, "hide", G_CALLBACK(window_hide_trim_cb), nullptr);
+#endif
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));

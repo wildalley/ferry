@@ -252,13 +252,17 @@ class _TidePainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      painter.paint(
-        canvas,
-        Offset(
-          gutter - 5 - painter.width,
-          (y - painter.height / 2).clamp(0.0, size.height - painter.height),
-        ),
-      );
+      try {
+        painter.paint(
+          canvas,
+          Offset(
+            gutter - 5 - painter.width,
+            (y - painter.height / 2).clamp(0.0, size.height - painter.height),
+          ),
+        );
+      } finally {
+        painter.dispose();
+      }
     }
 
     canvas.save();

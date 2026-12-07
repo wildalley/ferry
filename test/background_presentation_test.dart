@@ -113,17 +113,34 @@ void main() {
     await tester.pumpWidget(SingBoxApp(state: harness.state));
     await tester.pumpAndSettle();
 
+    var trafficNotifies = 0;
+    harness.state.trafficChanges.addListener(() => trafficNotifies++);
+
     binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     // The real scheduler stops frames on hidden; force one to inspect the
     // pending presentation update without resuming the lifecycle first.
     binding.scheduleForcedFrame();
     await tester.pumpAndSettle();
     expect(find.byType(HomePage), findsNothing);
+    expect(harness.state.isPresentationVisible, isFalse);
     expect(harness.controller.didShutdown, isFalse);
+
+    // Background traffic and logs still update bounded stores without waking
+    // offstage UI listeners while lifecycle-hidden (e.g. Android background).
+    for (var i = 0; i < 10; i++) {
+      harness.controller.emitTraffic(ProxyTraffic(downlink: 100 + i));
+      harness.controller.emitLog('bg $i');
+    }
+    await tester.idle();
+    expect(trafficNotifies, 0);
+    expect(harness.state.traffic.downlink, 109);
+    expect(harness.state.logs, hasLength(10));
 
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(find.byType(HomePage), findsOneWidget);
+    expect(harness.state.isPresentationVisible, isTrue);
+    expect(trafficNotifies, 1);
   });
 
   testWidgets('logs queue only one follow callback while frames are suspended',
@@ -141,13 +158,14 @@ void main() {
     final before = binding.postFrameCallbacks;
 
     // Deliver separate event-loop batches without drawing a frame, like a
-    // window left in the tray. A ring buffer alone does not bound this queue.
+    // window left in the tray. Hidden state defers UI notifications completely,
+    // queuing zero callbacks until the window becomes visible again.
     for (var i = 0; i < 2000; i++) {
       harness.controller.emitLog('line $i');
       harness.controller.emitTraffic(ProxyTraffic(downlink: i));
       await tester.idle();
     }
-    expect(binding.postFrameCallbacks - before, 1);
+    expect(binding.postFrameCallbacks - before, 0);
     expect(harness.state.logs, hasLength(500));
 
     harness.state.setWindowVisible(true);
@@ -162,5 +180,40 @@ void main() {
     await tester.idle();
     await tester.pumpWidget(const SizedBox.shrink());
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'blurring a desktop window pauses animations while keeping live text visible',
+      (tester) async {
+    final harness = await buildState(nodes: [node('a', '🇯🇵 Tokyo')]);
+    addTearDown(harness.state.dispose);
+    final shell = DesktopShell(harness.state);
+    harness.controller.emit(const ProxyState(stage: ProxyStage.connected));
+    await tester.pumpWidget(SingBoxApp(state: harness.state));
+    await tester.pumpAndSettle();
+
+    shell.onWindowBlur();
+    await tester.pumpAndSettle();
+    expect(find.byType(HomePage), findsOneWidget);
+    final homeEl = tester.element(find.byType(HomePage));
+    expect(harness.state.isWindowFocused, isFalse);
+    expect(TickerMode.valuesOf(homeEl).enabled, isFalse);
+
+    harness.controller.emitTraffic(const ProxyTraffic(downlink: 8192));
+    // First pump delivers the async stream event; second renders the single
+    // static update frame without starting any 60 FPS ticker.
+    await tester.pump();
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(binding.hasScheduledFrame, isFalse);
+    expect(harness.state.traffic.downlink, 8192);
+    expect(find.textContaining('8.0'), findsOneWidget);
+
+    shell.onWindowFocus();
+    await tester.pump();
+    harness.controller.emitTraffic(const ProxyTraffic(downlink: 16384));
+    await tester.pump();
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isTrue);
   });
 }

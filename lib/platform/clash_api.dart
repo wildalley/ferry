@@ -233,19 +233,27 @@ class ClashApiClient {
   /// the per-second rates and no totals, `/connections` the totals and the open
   /// connection count, `/memory` the resident figure. Each socket pushes about
   /// once a second on its own schedule, so the last value from each is held and
-  /// a full snapshot goes out whenever any of them moves.
+  /// a full snapshot goes out whenever any of them moves — or coalesced into
+  /// at most one snapshot per [coalesce] window so three staggered sockets do
+  /// not triple UI rebuilds.
   ///
   /// Cancelling the subscription closes all three sockets.
-  Stream<ProxyTraffic> traffic({bool Function()? includeConnectionDetails}) {
+  Stream<ProxyTraffic> traffic({
+    bool Function()? includeConnectionDetails,
+    Duration coalesce = Duration.zero,
+  }) {
     var up = 0, down = 0, upTotal = 0, downTotal = 0, count = 0, memory = 0;
     var list = const <ProxyConnection>[];
     late StreamController<ProxyTraffic> controller;
     final sockets = <ClashSocket>[];
     final subscriptions = <StreamSubscription<Object?>>[];
     var cancelled = false;
+    var emittedOnce = false;
+    Timer? flushTimer;
 
     void push() {
       if (cancelled) return;
+      emittedOnce = true;
       controller.add(ProxyTraffic(
         uplink: up,
         downlink: down,
@@ -258,6 +266,18 @@ class ClashApiClient {
         memory: memory,
         connectionList: list,
       ));
+    }
+
+    void schedulePush() {
+      if (cancelled) return;
+      if (coalesce <= Duration.zero || !emittedOnce) {
+        push();
+        return;
+      }
+      flushTimer ??= Timer(coalesce, () {
+        flushTimer = null;
+        if (!cancelled) push();
+      });
     }
 
     Future<void> closeSocket(ClashSocket socket) async {
@@ -325,7 +345,7 @@ class ClashApiClient {
             final decoded = _decode(frame);
             if (decoded == null) return;
             handler(decoded);
-            push();
+            schedulePush();
           },
           // One endpoint going away should not take the other two with it:
           // the engine closing /memory still leaves rates worth showing.
@@ -337,6 +357,8 @@ class ClashApiClient {
 
     Future<void> shut() async {
       cancelled = true;
+      flushTimer?.cancel();
+      flushTimer = null;
       for (final subscription in subscriptions) {
         await subscription.cancel();
       }

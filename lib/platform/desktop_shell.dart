@@ -347,6 +347,12 @@ class DesktopShell with TrayListener, WindowListener {
   @override
   void onWindowFocus() => _markVisible();
 
+  @override
+  void onWindowBlur() {
+    if (_quitting) return;
+    state.setWindowFocused(false);
+  }
+
   /// GTK reports `show` and `hide` for the toplevel; Windows only the
   /// minimize/restore/focus above, which cover its taskbar.
   @override
@@ -363,12 +369,14 @@ class DesktopShell with TrayListener, WindowListener {
     if (_quitting) return;
     _hidden = false;
     state.setWindowVisible(true);
+    state.setWindowFocused(true);
     _tryPaint();
   }
 
   void _markHidden() {
     if (_quitting) return;
     _hidden = true;
+    state.setWindowFocused(false);
     state.setWindowVisible(false);
     _tryPaint();
   }
@@ -388,6 +396,7 @@ class DesktopShell with TrayListener, WindowListener {
       await windowManager.focus();
       _hidden = false;
       state.setWindowVisible(true);
+      state.setWindowFocused(true);
     } on Object catch (error) {
       debugPrint('window show: $error');
     }
@@ -403,6 +412,7 @@ class DesktopShell with TrayListener, WindowListener {
     try {
       await windowManager.hide();
       _hidden = true;
+      state.setWindowFocused(false);
       state.setWindowVisible(false);
     } on Object catch (error) {
       debugPrint('window hide: $error');

@@ -307,7 +307,10 @@ class Motion {
 /// Implicit animations given a zero duration still land on the new value; they
 /// just do it in one frame. So this removes the movement, not the update.
 Duration motionOf(BuildContext context, Duration duration) =>
-    MediaQuery.of(context).disableAnimations ? Duration.zero : duration;
+    MediaQuery.of(context).disableAnimations ||
+            !TickerMode.valuesOf(context).enabled
+        ? Duration.zero
+        : duration;
 
 /// Glow strength for [brightness], for the few status dots that still glow.
 ///

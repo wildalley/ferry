@@ -235,9 +235,18 @@ class AnimatedCount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final effectiveDuration = motionOf(context, duration);
+    if (effectiveDuration == Duration.zero) {
+      return Text(
+        format(value),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+    }
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(end: value.toDouble()),
-      duration: motionOf(context, duration),
+      duration: effectiveDuration,
       curve: Motion.curve,
       builder: (context, animated, _) => Text(
         format(animated.round()),

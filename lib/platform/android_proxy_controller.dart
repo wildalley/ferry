@@ -12,7 +12,9 @@ import 'proxy_controller_base.dart';
 /// Android implementation backed by the foreground VPN service.
 class AndroidProxyController implements ProxyController {
   AndroidProxyController() {
-    _events.receiveBroadcastStream().listen(_onEvent, onError: _onEventError);
+    _eventSub = _events
+        .receiveBroadcastStream()
+        .listen(_onEvent, onError: _onEventError);
     // Recover state if the service outlived the Flutter engine.
     _method.invokeMethod<Map<Object?, Object?>>('status').then(
       (value) {
@@ -24,6 +26,8 @@ class AndroidProxyController implements ProxyController {
 
   static const _method = MethodChannel(appControlChannel);
   static const _events = EventChannel('singbox/events');
+
+  StreamSubscription<Object?>? _eventSub;
 
   final _stateController = StreamController<ProxyState>.broadcast();
   final _trafficController = StreamController<ProxyTraffic>.broadcast();
@@ -192,6 +196,8 @@ class AndroidProxyController implements ProxyController {
 
   @override
   void dispose() {
+    _eventSub?.cancel();
+    _eventSub = null;
     _stateController.close();
     _trafficController.close();
     _logController.close();

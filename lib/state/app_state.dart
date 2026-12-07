@@ -90,14 +90,22 @@ class AppState extends ChangeNotifier {
     _trafficSub = _controller.traffic.listen((value) {
       _traffic = value;
       _pushHistory(value);
-      _trafficChanges.notify();
-      _notifyAs(StateChange.traffic);
+      if (isPresentationVisible) {
+        _trafficChanges.notify();
+        _notifyAs(StateChange.traffic);
+      } else {
+        _deferredTrafficNotify = true;
+      }
     });
     _logSub = _controller.logs.listen((entry) {
       // The buffer drops its own oldest entry at capacity, so there is no
       // trimming step here.
       _logs.add(entry);
-      _scheduleLogNotify();
+      if (isPresentationVisible) {
+        _scheduleLogNotify();
+      } else {
+        _deferredLogNotify = true;
+      }
     });
 
     // Shown in Settings; failure just leaves the row as unknown.
@@ -188,18 +196,77 @@ class AppState extends ChangeNotifier {
   var _proxyState = ProxyState.disconnected;
   var _traffic = ProxyTraffic.zero;
 
-  // Desktop hide/minimize does not reliably produce a Flutter lifecycle event.
-  // Keep presentation visibility separate from the tunnel's running state.
+  // Desktop hide/minimize does not reliably produce a Flutter lifecycle event,
+  // while mobile backgrounding only reports AppLifecycleState. Combine both so
+  // presentation visibility stays independent of the tunnel's running state on
+  // every platform.
   var _windowVisible = true;
-  bool get isWindowVisible => _windowVisible;
+  var _lifecycleVisible = true;
+  var _windowFocused = true;
+  var _deferredTrafficNotify = false;
+  var _deferredLogNotify = false;
 
-  void setWindowVisible(bool visible) {
-    if (_disposed || _windowVisible == visible) return;
-    _windowVisible = visible;
-    final controller = _controller;
-    if (controller is TrafficPresentation) {
-      (controller as TrafficPresentation).setTrafficVisible(visible);
+  bool get isWindowVisible => _windowVisible;
+  bool get isLifecycleVisible => _lifecycleVisible;
+  bool get isPresentationVisible => _windowVisible && _lifecycleVisible;
+  bool get isWindowFocused => _windowFocused;
+
+  void setWindowVisible(bool visible) =>
+      _updatePresentationVisibility(windowVisible: visible);
+
+  /// Updates visibility from Flutter's [AppLifecycleState] (used on Android
+  /// when the activity goes to background as well as on desktop).
+  void setLifecycleVisible(bool visible) =>
+      _updatePresentationVisibility(lifecycleVisible: visible);
+
+  void _updatePresentationVisibility({
+    bool? windowVisible,
+    bool? lifecycleVisible,
+  }) {
+    if (_disposed) return;
+    final nextWindow = windowVisible ?? _windowVisible;
+    final nextLifecycle = lifecycleVisible ?? _lifecycleVisible;
+    if (nextWindow == _windowVisible && nextLifecycle == _lifecycleVisible) {
+      return;
     }
+    final wasPresentationVisible = isPresentationVisible;
+    _windowVisible = nextWindow;
+    _lifecycleVisible = nextLifecycle;
+    final nowPresentationVisible = isPresentationVisible;
+
+    if (wasPresentationVisible != nowPresentationVisible) {
+      if (!nowPresentationVisible && _logNotify != null) {
+        _logNotify!.cancel();
+        _logNotify = null;
+        _deferredLogNotify = true;
+      }
+      final controller = _controller;
+      if (controller is TrafficPresentation) {
+        (controller as TrafficPresentation)
+            .setTrafficVisible(nowPresentationVisible);
+      }
+    }
+    notifyListeners();
+    if (!wasPresentationVisible && nowPresentationVisible) {
+      if (_deferredTrafficNotify) {
+        _deferredTrafficNotify = false;
+        _trafficChanges.notify();
+      }
+      if (_deferredLogNotify) {
+        _deferredLogNotify = false;
+        _scheduleLogNotify();
+      }
+    }
+  }
+
+  /// Tracks desktop window focus independently of tray visibility.
+  ///
+  /// On Wayland, minimizing or covering a window does not report an iconified
+  /// state, so focus loss is the reliable signal to pause continuous 60 FPS
+  /// animations while keeping the window's live text readouts visible.
+  void setWindowFocused(bool focused) {
+    if (_disposed || _windowFocused == focused) return;
+    _windowFocused = focused;
     notifyListeners();
   }
 

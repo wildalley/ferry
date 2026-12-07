@@ -26,18 +26,25 @@ class SingBoxApp extends StatefulWidget {
 }
 
 class _SingBoxAppState extends State<SingBoxApp> with WidgetsBindingObserver {
-  var _lifecycleVisible = true;
-
   /// Presentation changes only; traffic and logs do not rebuild MaterialApp.
-  late final _presentation =
-      ValueNotifier<({AppThemeMode theme, AppLanguage language, bool visible})>(
-          _read());
+  late final _presentation = ValueNotifier<
+      ({
+        AppThemeMode theme,
+        AppLanguage language,
+        bool visible,
+        bool animate,
+      })>(_read());
 
-  ({AppThemeMode theme, AppLanguage language, bool visible}) _read() => (
-        theme: widget.state.settings.themeMode,
-        language: widget.state.settings.language,
-        visible: widget.state.isWindowVisible && _lifecycleVisible,
-      );
+  ({AppThemeMode theme, AppLanguage language, bool visible, bool animate})
+      _read() {
+    final visible = widget.state.isPresentationVisible;
+    return (
+      theme: widget.state.settings.themeMode,
+      language: widget.state.settings.language,
+      visible: visible,
+      animate: visible && widget.state.isWindowFocused,
+    );
+  }
 
   @override
   void initState() {
@@ -50,9 +57,9 @@ class _SingBoxAppState extends State<SingBoxApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused) {
-      _lifecycleVisible = false;
+      widget.state.setLifecycleVisible(false);
     } else if (state == AppLifecycleState.resumed) {
-      _lifecycleVisible = true;
+      widget.state.setLifecycleVisible(true);
     }
     _onStateChanged();
     // Android's VPN is a foreground service whose lifetime is intentionally
@@ -87,7 +94,12 @@ class _SingBoxAppState extends State<SingBoxApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<
-        ({AppThemeMode theme, AppLanguage language, bool visible})>(
+        ({
+          AppThemeMode theme,
+          AppLanguage language,
+          bool visible,
+          bool animate,
+        })>(
       valueListenable: _presentation,
       builder: (context, settings, _) {
         return MaterialApp(
@@ -110,10 +122,11 @@ class _SingBoxAppState extends State<SingBoxApp> with WidgetsBindingObserver {
           locale: settings.language.code == null
               ? null
               : Locale(settings.language.code!),
-          // Retain navigation and scroll state, but stop native painting and
-          // animation allocations while the tunnel runs in the background.
+          // Retain navigation and scroll state, stop painting while hidden,
+          // and pause continuous animations when unfocused (important on
+          // Wayland where minimizing/occluding never emits iconified state).
           builder: (context, child) => TickerMode(
-            enabled: settings.visible,
+            enabled: settings.animate,
             child: Offstage(offstage: !settings.visible, child: child),
           ),
           home: AppShell(state: widget.state),
