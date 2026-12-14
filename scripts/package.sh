@@ -170,7 +170,7 @@ Version: $VERSION-$BUILD
 Section: net
 Priority: optional
 Architecture: amd64
-Depends: libc6, libstdc++6, libgtk-3-0, libglib2.0-0, libayatana-appindicator3-1, libdbusmenu-glib4, libsecret-1-0, pkexec | policykit-1, libcap2-bin
+Depends: libc6, libstdc++6, libgtk-3-0, libglib2.0-0, libx11-6, libxi6, libsecret-1-0, pkexec | policykit-1, libcap2-bin
 Recommends: ${deb_core_recommend}polkit-1-auth-agent
 Replaces: singbox-client
 Conflicts: singbox-client
@@ -231,11 +231,10 @@ if wants arch; then
     # depends: what the bundle actually links against, mapped to packages.
     # gtk3 pulls in the pango/cairo/gdk-pixbuf/atk/harfbuzz/glib/epoxy stack,
     # so listing it covers every NEEDED entry but the five below.
-    # The appindicator pair comes with the tray icon: tray_manager links
-    # libayatana-appindicator3, which brings libdbusmenu-glib with it. Both are
-    # hard depends rather than optional — without them the binary will not load,
-    # and the tray is not a feature the app can quietly do without on a desktop
-    # where closing the window is supposed to leave it running.
+    # libx11 and libxi come with nativeapi (backing tray_manager and
+    # window_manager); the tray itself speaks StatusNotifierItem over D-Bus, so
+    # appindicator is no longer linked. Both X11 libraries are hard depends —
+    # without them libcnativeapi.so will not load.
     # sing-box is different: nothing links it, the app runs it. A hard depend
     # rather than an optdepend because without it the app cannot proxy at all,
     # which is the only thing it is for. The generated config requires at least 1.12.
@@ -250,8 +249,8 @@ pkgdesc='sing-box client'
 arch=('x86_64')
 url='$URL'
 license=('GPL-3.0-or-later')
-depends=('libsecret' 'gtk3' 'gcc-libs' 'glibc' 'zlib' 'libayatana-appindicator'
-         'libdbusmenu-glib' $arch_core_dep 'polkit' 'libcap')
+depends=('libsecret' 'gtk3' 'gcc-libs' 'glibc' 'zlib' 'libx11' 'libxi'
+         $arch_core_dep 'polkit' 'libcap')
 optdepends=('polkit-gnome: graphical TUN authentication agent for desktops without one')
 # The package was called singbox-client before the rename; pacman swaps it
 # out on upgrade instead of installing the two side by side.

@@ -16,7 +16,7 @@ import 'package:ferry/models/app_settings.dart';
 import 'package:ferry/models/custom_rule.dart';
 import 'package:ferry/models/policy_group.dart';
 import 'package:ferry/state/app_state.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

@@ -77,9 +77,8 @@ include(flutter/generated_plugins.cmake)
 # Let plugin code use APIs that have since been deprecated.
 #
 # APPLY_STANDARD_SETTINGS above turns every warning into an error, and plugins
-# inherit it — so one deprecation inside a dependency fails the whole build.
-# tray_manager calls app_indicator_new, which libayatana-appindicator has
-# deprecated; there is nothing this project can do about that from here.
+# inherit it — so one deprecation inside a third-party plugin fails the whole
+# build.
 #
 # Scoped two ways rather than relaxing the function itself: only the plugin
 # targets, and only this one warning class. The runner keeps -Wall -Werror in

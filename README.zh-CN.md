@@ -93,17 +93,17 @@ Linux 和 Windows 共用。
 ## 环境要求
 
 ```text
-Flutter 3.47+
-Dart 3.8+
+Flutter 3.50+
+Dart 3.14+
 ```
 
-构建 Android：需要 JDK 17、带 NDK 的 Android SDK，以及用于编译 `libbox.aar` 的 Go。CI 固定 Go 1.25.14 和 NDK 28.2.13676358。
+构建 Android：需要 JDK 17、带 NDK 的 Android SDK，以及用于编译 `libbox.aar` 的 Go。CI 固定 Go 1.27.4 和 NDK 28.2.13676358。
 
-构建 Linux：除了 Flutter 常规的桌面工具链（clang、cmake、ninja、GTK3），还需要 appindicator 和 libsecret 开发包：
+构建 Linux：除了 Flutter 常规的桌面工具链（clang、cmake、ninja、GTK3），还需要 X11/Xi 和 libsecret 开发包：
 
 ```bash
-sudo apt-get install libayatana-appindicator3-dev libsecret-1-dev   # Debian、Ubuntu
-sudo pacman -S --needed libayatana-appindicator libsecret           # Arch
+sudo apt-get install libx11-dev libxi-dev libsecret-1-dev   # Debian、Ubuntu
+sudo pacman -S --needed libx11 libxi libsecret             # Arch
 ```
 
 运行时需要已解锁的 Secret Service，例如 GNOME Keyring 或兼容的 KWallet 服务。不可用时程序会保留数据并提供重试，不会退回明文存储。Android 上若 Keystore 在首次使用时就失败（尚未保存过数据），该安装改用应用私有且排除备份的存储，因为用户无法修复设备厂商的 Keystore 故障。
@@ -167,7 +167,7 @@ CI 会在 Windows runner 上检查 ZIP 解压后的文件摘要、静默安装�
 RENDER_ICONS=1 flutter test test/render_icons_test.dart
 ```
 
-两种 Linux 安装包的文件布局相同：程序放在 `/usr/lib/ferry/`，通过 `/usr/bin/ferry` 软链接启动，另带桌面启动项和各尺寸 hicolor 图标。构建都不需要 root——deb 可以退回用 `ar`+`tar`，`makepkg` 本来就拒绝以 root 运行。两者都把 appindicator 和 libsecret 运行库列为硬依赖，因为程序链接了它们，缺了就加载不起来。两者也都声明替代旧的 `singbox-client` 包，升级时会把旧包换掉，而不是新旧并存。
+两种 Linux 安装包的文件布局相同：程序放在 `/usr/lib/ferry/`，通过 `/usr/bin/ferry` 软链接启动，另带桌面启动项和各尺寸 hicolor 图标。构建都不需要 root——deb 可以退回用 `ar`+`tar`，`makepkg` 本来就拒绝以 root 运行。两者都把 X11/Xi 和 libsecret 运行库列为硬依赖，因为程序链接了它们，缺了就加载不起来。两者也都声明替代旧的 `singbox-client` 包，升级时会把旧包换掉，而不是新旧并存。
 
 ## 持续集成
 
@@ -182,7 +182,7 @@ RENDER_ICONS=1 flutter test test/render_icons_test.dart
 | `arch` | `archlinux:base-devel` 容器 | `.pkg.tar.zst` |
 | `release` | `ubuntu-24.04` | 推送 `v*` tag 且四个前置任务全部成功后发布 GitHub Release |
 
-Ubuntu 任务配置 JDK 17，并使用 runner 的 Android SDK 安装固定版本 NDK。AAR 缓存键包含源码提交、工具链版本和构建脚本。两个 Linux 任务都会安装各自发行版的 appindicator 和 libsecret 开发包。Flutter 下载和 Gradle wrapper 均校验摘要。
+Ubuntu 任务配置 JDK 17，并使用 runner 的 Android SDK 安装固定版本 NDK。AAR 缓存键包含源码提交、工具链版本和构建脚本。两个 Linux 任务都会安装各自发行版的 X11/Xi 和 libsecret 开发包。Flutter 下载和 Gradle wrapper 均校验摘要。
 
 Arch 包单独一个任务，因为写 `.PKGINFO`、`.MTREE` 和 `.BUILDINFO` 的 `makepkg` 只存在于 Arch 上；而且在 Arch 上打的 deb 会链接比 Debian 更新的 glibc。容器里的一切都以普通用户运行：`makepkg` 和 `flutter` 都拒绝以 root 运行。
 

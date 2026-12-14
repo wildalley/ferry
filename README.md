@@ -179,19 +179,19 @@ measured latency and favourites.
 ## Requirements
 
 ```text
-Flutter 3.47+
-Dart 3.8+
+Flutter 3.50+
+Dart 3.14+
 ```
 
 For Android builds: JDK 17, Android SDK with NDK, and Go to build
 `libbox.aar`. Native builds pin Go 1.27.4 and NDK 28.2.13676358 and require Python 3.11+.
 
-For Linux builds, install appindicator and libsecret headers on top of Flutter's
+For Linux builds, install X11/Xi and libsecret headers on top of Flutter's
 usual desktop toolchain:
 
 ```bash
-sudo apt-get install libayatana-appindicator3-dev libsecret-1-dev   # Debian, Ubuntu
-sudo pacman -S --needed libayatana-appindicator libsecret           # Arch
+sudo apt-get install libx11-dev libxi-dev libsecret-1-dev   # Debian, Ubuntu
+sudo pacman -S --needed libx11 libxi libsecret             # Arch
 ```
 
 At runtime, credential storage needs an unlocked Secret Service, such as GNOME
@@ -290,7 +290,7 @@ Both Linux packages install the same layout: the bundle under
 `/usr/lib/ferry/`, reached through a `/usr/bin/ferry` symlink,
 plus a desktop entry and hicolor icons. Neither needs root to build — the deb
 falls back to `ar`+`tar`, and `makepkg` refuses to run as root anyway. Both
-declare the appindicator and libsecret runtime libraries as hard dependencies, because the
+declare the X11/Xi and libsecret runtime libraries as hard dependencies, because the
 binary links them and will not load without them. Both also declare that they
 replace the old `singbox-client` package, so an upgrade swaps it out rather than
 installing the two side by side.
@@ -310,7 +310,7 @@ installing the two side by side.
 
 The Ubuntu job configures JDK 17 and the pinned NDK using the runner's Android
 SDK. The AAR cache key includes source commits, toolchain versions, patches,
-build scripts, and core tests. Both Linux jobs install their distribution's appindicator and libsecret
+build scripts, and core tests. Both Linux jobs install their distribution's X11/Xi and libsecret
 development packages. Flutter downloads and the Gradle wrapper are checksum-verified.
 
 The Arch package gets its own job because `makepkg` — which is what writes

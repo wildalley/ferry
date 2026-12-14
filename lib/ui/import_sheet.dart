@@ -1,7 +1,7 @@
 /// Import sheet: subscription URL, share links, JSON config, or a file path.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../data/importer.dart';

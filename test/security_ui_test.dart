@@ -6,7 +6,7 @@ import 'package:ferry/ui/settings_page.dart';
 import 'package:ferry/ui/storage_recovery.dart';
 import 'package:ferry/ui/theme.dart';
 import 'package:ferry/ui/widgets.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

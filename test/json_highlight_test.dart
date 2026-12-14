@@ -6,7 +6,7 @@
 /// or reorders text would quietly misrepresent what is sent to sing-box.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ferry/ui/json_highlight.dart';
 import 'package:ferry/ui/theme.dart';
