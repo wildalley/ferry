@@ -1,6 +1,6 @@
 # 固定核心与兼容补丁
 
-Ferry 的补丁核心基于 **sing-box v1.14.4**，构建标记 **1.14.4-ferry.2**。
+Ferry 的补丁核心基于 **sing-box v1.14.4**，构建标记 **1.14.4-ferry.3**。
 Android 和 Windows 随安装包提供该核心。Linux 打包时也可以将它装到
 `/usr/lib/ferry/sing-box`，优先于 PATH 上的系统核心。
 
@@ -11,7 +11,7 @@ Android 和 Windows 随安装包提供该核心。Linux 打包时也可以将它
 
 - sing-box：`v1.14.4`，提交 `c005f35300ce76427dc285481ec5695f5b179cd2`。
 - gomobile：`v0.1.13` 对应提交 `9f03b8f25789099c5c8abef4a02085da783ba923`，与上游构建入口一致。
-- Go 1.27.4、`GOEXPERIMENT=nojsonv2`，JDK 17、NDK 28.2.13676358。
+- Go 1.27.5、`GOEXPERIMENT=nojsonv2`，JDK 17、NDK 28.2.13676358。
 - sing-quic：`v0.7.2-0.20261020082049-7e0a5869a5f4`，模块校验和
   `h1:QuhAb8QW0pKYmSvfj/nK91libunBwVJiWb852yidlxI=`。
 - Hysteria 窗口函数来源：apernet/hysteria（现 HyNetworks/hysteria）提交
@@ -26,10 +26,10 @@ REALITY 客户端保留订阅配置的 TLS 指纹，优先使用该指纹提供�
 传统 X25519 握手才会影响后续连接的尝试顺序，缓存 10 分钟。网络超时和取消
 不会触发这项重试。
 
-`core-1.14.4.patch` 升级仍命中历史安全公告的依赖：brotli 1.2.7、chi 5.4.0、
-compress 1.20.2、x/net 0.62.0、grpc 1.85.0、edwards25519 1.2.0、
+`core-1.14.4.patch` 升级仍命中历史安全公告的依赖：brotli 1.2.7、chi 5.5.0、
+compress 1.20.2、x/net 0.65.0、grpc 1.85.0、edwards25519 1.2.0、pkg/sftp 1.13.13、
 DHCP `v0.0.0-20261014062924-c6bb46ad3f3a`、
-x/crypto `v0.58.1-0.20261009181718-2f1f834330b2`；Go MVS 的间接升级也固定在补丁中。
+x/crypto 0.61.0；Go MVS 的间接升级也固定在补丁中。
 旧版 HTTP/2 回移文件已由 1.14.4 自带，删除了重复回移；私有 Go 符号仍需随工具链升级重新验证。
 
 1.14 删除 `SetMemoryLimit`。旧 Android 调用实际设置的是 GC 百分比 10，并未设置 iOS 的
