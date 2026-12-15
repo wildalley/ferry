@@ -27,7 +27,7 @@ REALITY 客户端保留订阅配置的 TLS 指纹，优先使用该指纹提供�
 不会触发这项重试。
 
 `core-1.14.4.patch` 升级仍命中历史安全公告的依赖：brotli 1.2.7、chi 5.5.0、
-compress 1.20.2、x/net 0.65.0、grpc 1.85.0、edwards25519 1.2.0、
+compress 1.20.2、x/net 0.65.0、grpc 1.85.0、edwards25519 1.2.0、pkg/sftp 1.13.13、
 DHCP `v0.0.0-20261014062924-c6bb46ad3f3a`、
 x/crypto 0.61.0；Go MVS 的间接升级也固定在补丁中。
 旧版 HTTP/2 回移文件已由 1.14.4 自带，删除了重复回移；私有 Go 符号仍需随工具链升级重新验证。
