@@ -1,7 +1,7 @@
 /// Shared presentation widgets for the 渡 surfaces.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 // For BoxParentData, which ReorderSlide reads its own position from.
 import 'package:flutter/rendering.dart';
 

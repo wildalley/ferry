@@ -23,9 +23,9 @@ concurrency:
 
 env:
   # Pinned rather than "stable": a floating SDK turns an unrelated upstream
-  # release into a red build. pubspec asks for >=3.47.0.
-  FLUTTER_VERSION: 3.47.2
-  FLUTTER_LINUX_SHA256: 447878859d01ca9bfdb99a85f245af07ed8a15fedcd9d189c4749e8e92d1f185
+  # release into a red build. pubspec asks for >=3.50.0.
+  FLUTTER_VERSION: 3.50.3
+  FLUTTER_LINUX_SHA256: 2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce
   FLUTTER_SUPPRESS_ANALYTICS: 'true'
   # Must match scripts/core-pins.json; these inputs also identify the AAR cache.
   SINGBOX_TAG: v1.14.4
@@ -44,6 +44,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # flutter test compiles cnativeapi's Dart build hook for the Linux host.
+      - name: Install native hook build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang pkg-config libgtk-3-dev libx11-dev libxi-dev
 
       - name: Cache Flutter SDK
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -159,17 +166,17 @@ jobs:
       # clang/cmake/ninja/gtk: Flutter's Linux desktop toolchain.
       # Platform icons are already generated and checked into the repository.
       #
-      # libayatana-appindicator3-dev is the tray. tray_manager's CMakeLists ends
-      # in FATAL_ERROR when neither ayatana-appindicator3-0.1 nor
-      # appindicator3-0.1 is found, so without it the Linux bundle does not build
-      # at all — it is a build dependency, not a nicety.
+      # libx11-dev and libxi-dev are required by cnativeapi's build hook
+      # (backing tray_manager and window_manager). The tray icon uses
+      # StatusNotifierItem over D-Bus, so libayatana-appindicator3-dev is no
+      # longer required.
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             clang cmake ninja-build pkg-config \
             libgtk-3-dev libsecret-1-dev liblzma-dev \
-            libayatana-appindicator3-dev
+            libx11-dev libxi-dev
 
       # JDK 17 exactly: scripts/build-libbox.sh rejects any other release,
       # because gomobile's generated Java targets it.
@@ -433,14 +440,14 @@ jobs:
     container: archlinux:base-devel
     steps:
       # -Syu, not -Sy: a partial upgrade is how an Arch container breaks.
-      # libayatana-appindicator carries the pkg-config file tray_manager looks
-      # for; on Arch the headers are in the same package as the library, so this
-      # one name covers both building and running.
+      # libx11 and libxi provide the pkg-config files cnativeapi's build hook
+      # looks for (backing tray_manager and window_manager); on Arch the headers
+      # are in the same packages as the libraries.
       - name: Install the toolchain
         run: |
           pacman -Syu --needed --noconfirm \
             git curl unzip which xz clang cmake ninja pkgconf gtk3 python \
-            libayatana-appindicator libsecret
+            libx11 libxi libsecret
 
       # A container runs as root, and neither makepkg nor flutter will.
       - name: Add an unprivileged build user

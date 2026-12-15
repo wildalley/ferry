@@ -5,10 +5,9 @@
 /// the tunnel is up, and turns the window's close button into "hide" rather than
 /// "quit".
 ///
-/// Everything here is desktop-only. `tray_manager` and `window_manager` have no
-/// Android implementation at all, so every entry point checks [isSupported]
-/// first — calling through on Android throws MissingPluginException, which would
-/// take the app down on launch.
+/// Everything here is desktop-only. `tray_manager` and `window_manager` are
+/// backed by `nativeapi`, whose build hook skips Android and iOS, so every entry
+/// point checks [isSupported] first.
 ///
 /// The tray menu lives outside the widget tree, so it cannot read [L10n] from a
 /// BuildContext. It resolves its own strings from the same setting the app does;
@@ -19,9 +18,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
-import 'package:tray_manager/tray_manager.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:flutter/widgets.dart' show Locale;
+import 'package:tray_manager/tray_manager.dart' as tray;
+import 'package:window_manager/window_manager.dart' as wm;
 
 import '../l10n/app_localizations.dart';
 import '../models/app_settings.dart';
@@ -32,41 +31,53 @@ import 'single_instance.dart';
 bool get isSupported =>
     !kIsWeb && (Platform.isLinux || Platform.isMacOS || Platform.isWindows);
 
-/// Whether the tray plugin reports pointer events and can pop its own menu.
+/// Whether the tray reports left-click pointer events to the application.
 ///
-/// False on Linux, where the tray is an AppIndicator: the panel owns the icon
-/// and opens the menu itself, so the application is never told about a click and
-/// `popUpContextMenu` is not implemented at all. Calling either would throw.
+/// False on Linux, where the tray is a StatusNotifierItem over D-Bus: the panel
+/// owns the icon and opens the exported menu itself, so the application is never
+/// told about a click.
 ///
 /// The consequence worth spelling out: on Linux the context menu is the *only*
 /// way in, which is why "show window" is its first item rather than something a
 /// left click would have handled.
 bool get _hasPointerEvents => !Platform.isLinux;
 
-/// Whether `setToolTip` exists on this platform's tray plugin.
+/// Platform bridge used by [DesktopShell] for window and tray operations.
 ///
-/// Not on Linux — an AppIndicator has no tooltip, and the method is missing from
-/// the plugin rather than being a no-op, so calling it throws
-/// MissingPluginException.
-bool get _hasToolTip => !Platform.isLinux;
+/// The default implementation talks directly to the `nativeapi` bindings
+/// re-exported by `tray_manager` and `window_manager`. Tests can supply a fake
+/// to exercise close-to-tray, activation, and menu transitions without a live
+/// desktop session.
+@visibleForTesting
+abstract class DesktopHost {
+  void attachWindow({
+    required VoidCallback onCloseRequested,
+    required VoidCallback onMinimize,
+    required VoidCallback onRestore,
+    required VoidCallback onFocus,
+    required VoidCallback onBlur,
+  });
 
-/// Menu item ids. Strings rather than an enum because that is what the plugin
-/// hands back to [onTrayMenuItemClick].
-class _Item {
-  static const toggleWindow = 'toggle_window';
-  static const toggleConnection = 'toggle_connection';
-  static const quit = 'quit';
+  void detachWindow();
 
-  /// Proxy mode, one id per [ProxyMode] value.
-  static String mode(ProxyMode mode) => 'mode_${mode.name}';
+  Future<void> showAndFocusWindow();
 
-  /// The [ProxyMode] a [mode] id refers to, or null for any other item.
-  static ProxyMode? modeOf(String? key) {
-    for (final value in ProxyMode.values) {
-      if (key == mode(value)) return value;
-    }
-    return null;
-  }
+  Future<void> hideWindow();
+
+  Future<void> destroyWindow();
+
+  Future<void> paintTray({
+    required ProxyStatusForTray status,
+    required L10n strings,
+    required VoidCallback onMenuReady,
+    required VoidCallback onTrayClick,
+    required VoidCallback onToggleWindow,
+    required VoidCallback onToggleConnection,
+    required ValueChanged<ProxyMode> onSelectMode,
+    required VoidCallback onQuit,
+  });
+
+  Future<void> disposeTray();
 }
 
 /// Owns the tray icon, the window's close behaviour, and the quit path.
@@ -74,14 +85,16 @@ class _Item {
 /// Created once from `main`, before `runApp`. It listens to [AppState] for the
 /// connection status the icon reflects, so nothing in the UI layer needs to know
 /// a tray exists.
-class DesktopShell with TrayListener, WindowListener {
-  DesktopShell(this.state);
+class DesktopShell {
+  DesktopShell(this.state, {@visibleForTesting DesktopHost? host})
+      : _host = host ?? _NativeDesktopHost();
 
   final AppState state;
+  final DesktopHost _host;
 
   /// True once the window has been hidden, so the icon's menu can offer the
-  /// right verb. Tracked rather than queried because [WindowManager.isVisible]
-  /// is async and a menu has to be built synchronously.
+  /// right verb. Tracked rather than queried so the tray state model stays
+  /// synchronous and deterministic across platforms.
   var _hidden = false;
 
   /// Set while [quit] runs, so a second close event during the async teardown
@@ -91,10 +104,9 @@ class DesktopShell with TrayListener, WindowListener {
   /// True once the icon and its menu have actually gone on without throwing.
   ///
   /// Hiding the window is only safe if there is a way back. This session's bug
-  /// is the argument for tracking it: the icon appeared, `setToolTip` threw
-  /// before the menu was set, and the close button then hid the only window
-  /// behind an icon that could not open anything. Nothing in the app could get
-  /// it back — the user's only move was to launch a second copy.
+  /// is the argument for tracking it: if the menu never attached, hiding the
+  /// only window leaves the app behind an unreachable icon and the user's only
+  /// move is to launch a second copy.
   var _trayPainted = false;
 
   /// Whether the tray can be relied on as a way back to the window.
@@ -108,19 +120,22 @@ class DesktopShell with TrayListener, WindowListener {
   ///
   /// Must run after `ensureInitialized` and before `runApp`: the close hook has
   /// to be in place before a user can reach the button, and setting it later
-  /// leaves a window that quits.
+  /// leaves a window that quits without restoring system proxy settings.
   static Future<void> ensureWindowReady() async {
     if (!isSupported) return;
-    await windowManager.ensureInitialized();
-    // The app decides what closing means, not the window manager.
-    await windowManager.setPreventClose(true);
+    _NativeDesktopHost.installPreStartCloseGuard();
   }
 
   /// Installs the tray icon and starts following [state].
   Future<void> start() async {
     if (!isSupported) return;
-    trayManager.addListener(this);
-    windowManager.addListener(this);
+    _host.attachWindow(
+      onCloseRequested: onWindowClose,
+      onMinimize: onWindowMinimize,
+      onRestore: onWindowRestore,
+      onFocus: onWindowFocus,
+      onBlur: onWindowBlur,
+    );
     state.addListener(_onStateChanged);
     await _tryPaint(force: true);
   }
@@ -128,10 +143,9 @@ class DesktopShell with TrayListener, WindowListener {
   Future<void> dispose() async {
     if (!isSupported) return;
     state.removeListener(_onStateChanged);
-    trayManager.removeListener(this);
-    windowManager.removeListener(this);
+    _host.detachWindow();
     try {
-      await trayManager.destroy();
+      await _host.disposeTray();
     } on Object catch (error) {
       debugPrint('tray destroy: $error');
     }
@@ -164,7 +178,7 @@ class DesktopShell with TrayListener, WindowListener {
   /// Redraws the icon, tooltip and menu, but only when something they show moved.
   ///
   /// The guard matters more than it looks: without it every traffic sample would
-  /// rebuild the menu, and on Linux rebuilding an appindicator menu while it is
+  /// rebuild the menu, and on Linux rebuilding an exported tray menu while it is
   /// open closes it under the user's cursor.
   Future<void> _paint({bool force = false}) async {
     final status = ProxyStatusForTray(
@@ -179,135 +193,32 @@ class DesktopShell with TrayListener, WindowListener {
 
     final strings = _strings(status.language);
 
-    // The menu goes on first, and nothing optional is allowed to run before it.
-    // On Linux it is the only way to reach the application at all, and an
-    // earlier call that throws would leave an icon on the panel that does
-    // nothing — which is exactly what a setToolTip before it used to cause.
-    await trayManager.setContextMenu(
-      Menu(
-        items: [
-          // First, and deliberately: on Linux there is no click event to open
-          // the window with, so this item is the whole entry point.
-          MenuItem(
-            key: _Item.toggleWindow,
-            label:
-                status.hidden ? strings.trayShowWindow : strings.trayHideWindow,
-          ),
-          MenuItem.separator(),
-          MenuItem(
-            key: _Item.toggleConnection,
-            label: status.connected
-                ? strings.actionDisconnect
-                : strings.actionConnect,
-            // A start or stop already in flight; offering it again would queue
-            // a second one against the same engine.
-            disabled: status.busy,
-          ),
-          MenuItem.separator(),
-          // Proxy mode as a checked group. Switching reloads the tunnel, which
-          // is why the whole submenu is disabled mid-start or mid-stop rather
-          // than only the item being switched away from.
-          //
-          // The `disabled` has to sit here rather than on the checkbox items:
-          // tray_manager's Linux plugin creates a plain menu item, applies
-          // `disabled` to it, and *then* replaces the pointer with a
-          // GtkCheckMenuItem for the checkbox case — so a disabled checkbox is
-          // silently still clickable. A disabled submenu works, because that
-          // branch keeps the item it configured.
-          MenuItem.submenu(
-            label: strings.settingsProxyMode,
-            disabled: status.busy,
-            submenu: Menu(
-              items: [
-                for (final mode in ProxyMode.values)
-                  MenuItem.checkbox(
-                    key: _Item.mode(mode),
-                    label: switch (mode) {
-                      ProxyMode.tun => strings.settingsProxyModeTun,
-                      ProxyMode.systemProxy =>
-                        strings.settingsProxyModeSystemProxy,
-                    },
-                    checked: status.mode == mode,
-                  ),
-              ],
-            ),
-          ),
-          MenuItem.separator(),
-          MenuItem(key: _Item.quit, label: strings.trayQuit),
-        ],
-      ),
-    );
-
-    // The menu is on, which is the whole of what "reachable" means: it is the
-    // one thing that can bring the window back. Recorded here rather than after
-    // the icon and tooltip below, because neither of those affects whether the
-    // user can get in — and treating a missing tooltip as an unreachable tray
-    // would send the close button to quit for no reason.
-    _trayPainted = true;
-
-    await trayManager.setIcon(
-      status.connected
-          ? 'assets/tray/tray_connected.png'
-          : 'assets/tray/tray_disconnected.png',
-    );
-
-    // Last, and only where it exists. The status is already carried by the
-    // icon's colour, so this is the one part of the tray that can be missing
-    // without costing the user anything.
-    if (_hasToolTip) {
-      await trayManager.setToolTip(
-        status.connected
-            ? strings.trayTooltipConnected
-            : strings.trayTooltipDisconnected,
-      );
-    }
-  }
-
-  // --- tray events ----------------------------------------------------------
-
-  /// Left click shows the window — on the platforms that report a left click.
-  ///
-  /// Never fires on Linux; see [_hasPointerEvents]. The menu's first item is the
-  /// equivalent there.
-  @override
-  void onTrayIconMouseDown() {
-    if (!_hasPointerEvents) return;
-    _showWindow();
-  }
-
-  @override
-  void onTrayIconRightMouseDown() {
-    // On Linux the panel opens the menu set by setContextMenu on its own, and
-    // popUpContextMenu is not implemented — calling it throws rather than doing
-    // nothing.
-    if (!_hasPointerEvents) return;
-    trayManager.popUpContextMenu();
-  }
-
-  @override
-  void onTrayMenuItemClick(MenuItem menuItem) {
-    switch (menuItem.key) {
-      case _Item.toggleWindow:
-        _hidden ? _showWindow() : _hideWindow();
-      case _Item.toggleConnection:
-        state.toggleConnection();
-      case _Item.quit:
-        quit();
-      default:
-        // The proxy-mode group. Ignored when it is already the current mode:
-        // applySettings reloads a running tunnel, and dropping every live
-        // connection to arrive where you already were is not what a click on a
-        // checked item asks for.
-        final mode = _Item.modeOf(menuItem.key);
-        if (mode != null && mode != state.settings.proxyMode) {
+    await _host.paintTray(
+      status: status,
+      strings: strings,
+      // The menu is on, which is the whole of what "reachable" means: it is the
+      // one thing that can bring the window back. Recorded before icon/tooltip
+      // updates because neither of those affects whether the user can get in.
+      onMenuReady: () => _trayPainted = true,
+      onTrayClick: () {
+        if (_hasPointerEvents) _showWindow();
+      },
+      onToggleWindow: () => _hidden ? _showWindow() : _hideWindow(),
+      onToggleConnection: () => state.toggleConnection(),
+      onSelectMode: (mode) {
+        // Ignored when it is already the current mode: applySettings reloads a
+        // running tunnel, and dropping every live connection to arrive where
+        // you already were is not what a click on a checked item asks for.
+        if (mode != state.settings.proxyMode) {
           state.applySettings(state.settings.copyWith(proxyMode: mode));
         }
-    }
+      },
+      onQuit: () => quit(),
+    );
   }
 
   // --- window events --------------------------------------------------------
 
-  @override
   void onWindowClose() {
     if (_quitting) return;
     // Two conditions, and the second is not a formality. The setting says the
@@ -333,36 +244,19 @@ class DesktopShell with TrayListener, WindowListener {
   void activate() => _showWindow();
 
   // The window can be shown and hidden by more than the tray: the taskbar, a
-  // minimize button, a compositor shortcut, a second launch. The tray's
-  // show/hide item used to follow only its own clicks, so after any of those it
-  // offered the wrong verb. Each of these now records what the window actually
-  // did and repaints the menu.
+  // minimize button, a compositor shortcut, a second launch. Each of these
+  // records what the window actually did and repaints the menu so its
+  // show/hide item always offers the truthful verb.
 
-  @override
   void onWindowMinimize() => _markHidden();
 
-  @override
   void onWindowRestore() => _markVisible();
 
-  @override
   void onWindowFocus() => _markVisible();
 
-  @override
   void onWindowBlur() {
     if (_quitting) return;
     state.setWindowFocused(false);
-  }
-
-  /// GTK reports `show` and `hide` for the toplevel; Windows only the
-  /// minimize/restore/focus above, which cover its taskbar.
-  @override
-  void onWindowEvent(String eventName) {
-    switch (eventName) {
-      case 'show':
-        _markVisible();
-      case 'hide':
-        _markHidden();
-    }
   }
 
   void _markVisible() {
@@ -389,11 +283,7 @@ class DesktopShell with TrayListener, WindowListener {
   /// window were already up.
   Future<void> _showWindow() async {
     try {
-      // A minimized window is "hidden" to the tray too, and show() alone does
-      // not bring it back from the taskbar.
-      if (await windowManager.isMinimized()) await windowManager.restore();
-      await windowManager.show();
-      await windowManager.focus();
+      await _host.showAndFocusWindow();
       _hidden = false;
       state.setWindowVisible(true);
       state.setWindowFocused(true);
@@ -410,7 +300,7 @@ class DesktopShell with TrayListener, WindowListener {
   /// says "Show window".
   Future<void> _hideWindow() async {
     try {
-      await windowManager.hide();
+      await _host.hideWindow();
       _hidden = true;
       state.setWindowFocused(false);
       state.setWindowVisible(false);
@@ -435,21 +325,460 @@ class DesktopShell with TrayListener, WindowListener {
       // Release the guard last. A replacement process must not enter while this
       // one is still stopping its core or restoring the desktop proxy.
       await SingleInstance.release();
-      // destroy() rather than close(): close would come back through
-      // onWindowClose, which preventClose has told the window not to honour.
-      //
       // Best effort, and deliberately last. Everything that matters has already
       // happened by this point — the engine is stopped and the desktop's proxy
       // settings are back — so a window that will not close is untidy rather
-      // than harmful, and is not worth throwing out of the quit path over. It
-      // also throws with no window plugin at all, which is how this runs under
-      // test.
+      // than harmful, and is not worth throwing out of the quit path over.
       try {
-        await windowManager.destroy();
+        await _host.destroyWindow();
       } on Object catch (error) {
         debugPrint('window destroy: $error');
       }
     }
+  }
+}
+
+/// Native [DesktopHost] backed by `tray_manager` and `window_manager`
+/// (`nativeapi` C++ core).
+class _NativeDesktopHost implements DesktopHost {
+  static wm.Window? _preStartWindow;
+  static wm.ListenerId? _preStartCloseListenerId;
+
+  wm.Window? _window;
+  wm.ListenerId? _windowListenerId;
+  wm.ListenerId? _discoveryListenerId;
+  bool _windowAttached = false;
+  bool _allowClose = false;
+
+  VoidCallback? _onCloseRequested;
+  VoidCallback? _onMinimize;
+  VoidCallback? _onRestore;
+  VoidCallback? _onFocus;
+  VoidCallback? _onBlur;
+
+  tray.TrayIcon? _trayIcon;
+  wm.ListenerId? _trayListenerId;
+  tray.Image? _trayImage;
+  _OwnedMenu? _trayMenu;
+  VoidCallback? _onTrayClick;
+
+  static void installPreStartCloseGuard() {
+    if (_preStartCloseListenerId != null) return;
+    try {
+      final window = wm.WindowManager.instance.getCurrent();
+      if (window == null) return;
+      _preStartWindow = window;
+      _preStartCloseListenerId = window.addListener((event) {
+        if (event is wm.WindowCloseRequestedEvent) {
+          event.request.cancel();
+        }
+      });
+    } on Object catch (error) {
+      debugPrint('window ready: $error');
+    }
+  }
+
+  static void _removePreStartCloseGuard() {
+    final listenerId = _preStartCloseListenerId;
+    final window = _preStartWindow;
+    _preStartCloseListenerId = null;
+    _preStartWindow = null;
+    if (listenerId != null && window != null) {
+      try {
+        window.removeListener(listenerId);
+      } on Object catch (_) {}
+    }
+  }
+
+  @override
+  void attachWindow({
+    required VoidCallback onCloseRequested,
+    required VoidCallback onMinimize,
+    required VoidCallback onRestore,
+    required VoidCallback onFocus,
+    required VoidCallback onBlur,
+  }) {
+    _windowAttached = true;
+    _allowClose = false;
+    _onCloseRequested = onCloseRequested;
+    _onMinimize = onMinimize;
+    _onRestore = onRestore;
+    _onFocus = onFocus;
+    _onBlur = onBlur;
+
+    if (!_bindCurrentWindow()) {
+      _watchForWindow();
+    }
+  }
+
+  bool _bindCurrentWindow([wm.Window? candidate]) {
+    if (_windowListenerId != null) return true;
+    try {
+      final window =
+          candidate ?? _preStartWindow ?? wm.WindowManager.instance.getCurrent();
+      if (window == null) return false;
+      _window = window;
+      _windowListenerId = window.addListener(_onWindowEvent);
+      // Install our real listener first so there is no gap where a close event
+      // can slip through unhandled.
+      _removePreStartCloseGuard();
+      _stopWatchingForWindow();
+      return true;
+    } on Object catch (error) {
+      debugPrint('window attach: $error');
+      return false;
+    }
+  }
+
+  void _watchForWindow() {
+    if (_discoveryListenerId != null) return;
+    try {
+      _discoveryListenerId = wm.WindowManager.instance.addListener((event) {
+        if (event is wm.WindowCreatedEvent || event is wm.WindowFocusedEvent) {
+          final window = wm.WindowManager.instance.get(event.windowId) ??
+              wm.WindowManager.instance.getCurrent();
+          _bindCurrentWindow(window);
+        }
+      });
+    } on Object catch (error) {
+      debugPrint('window discovery: $error');
+    }
+  }
+
+  void _stopWatchingForWindow() {
+    final listenerId = _discoveryListenerId;
+    _discoveryListenerId = null;
+    if (listenerId != null) {
+      try {
+        wm.WindowManager.instance.removeListener(listenerId);
+      } on Object catch (_) {}
+    }
+  }
+
+  void _onWindowEvent(wm.WindowEvent event) {
+    switch (event) {
+      case wm.WindowCloseRequestedEvent(:final request):
+        if (_allowClose) return;
+        request.cancel();
+        _onCloseRequested?.call();
+      case wm.WindowMinimizedEvent():
+        _onMinimize?.call();
+      case wm.WindowRestoredEvent():
+      case wm.WindowMaximizedEvent():
+        // On Windows a minimized window that is maximized arrives directly via
+        // WindowMaximizedEvent without a separate restore event.
+        _onRestore?.call();
+      case wm.WindowFocusedEvent():
+        _onFocus?.call();
+      case wm.WindowBlurredEvent():
+        _onBlur?.call();
+      default:
+        break;
+    }
+  }
+
+  @override
+  void detachWindow() {
+    _stopWatchingForWindow();
+    final listenerId = _windowListenerId;
+    _windowListenerId = null;
+    if (listenerId != null) {
+      try {
+        _window?.removeListener(listenerId);
+      } on Object catch (_) {}
+    }
+    _onCloseRequested = null;
+    _onMinimize = null;
+    _onRestore = null;
+    _onFocus = null;
+    _onBlur = null;
+  }
+
+  wm.Window? _resolveWindow() {
+    if (_window != null) return _window;
+    if (_bindCurrentWindow()) return _window;
+    return null;
+  }
+
+  @override
+  Future<void> showAndFocusWindow() async {
+    final window = _resolveWindow();
+    if (window == null) {
+      throw StateError('No application window is available');
+    }
+    // A minimized window is "hidden" to the tray too, and show() alone does not
+    // bring it back from the taskbar.
+    if (window.isMinimized) window.restore();
+    window.show();
+    window.focus();
+  }
+
+  @override
+  Future<void> hideWindow() async {
+    final window = _resolveWindow();
+    if (window == null) {
+      throw StateError('No application window is available');
+    }
+    window.hide();
+  }
+
+  @override
+  Future<void> destroyWindow() async {
+    _allowClose = true;
+    final window = _window ?? _preStartWindow;
+    _removePreStartCloseGuard();
+    detachWindow();
+    final target = window ??
+        (_windowAttached ? wm.WindowManager.instance.getCurrent() : null);
+    target?.close();
+    _window = null;
+  }
+
+  tray.TrayIcon _ensureTrayIcon() {
+    var icon = _trayIcon;
+    if (icon == null) {
+      icon = tray.TrayIcon.create();
+      if (icon == null) {
+        throw StateError('Unable to create the tray icon');
+      }
+      _trayIcon = icon;
+      _trayListenerId = icon.addListener((event) {
+        if (event is tray.TrayIconClickedEvent) {
+          _onTrayClick?.call();
+        }
+      });
+    }
+    return icon;
+  }
+
+  @override
+  Future<void> paintTray({
+    required ProxyStatusForTray status,
+    required L10n strings,
+    required VoidCallback onMenuReady,
+    required VoidCallback onTrayClick,
+    required VoidCallback onToggleWindow,
+    required VoidCallback onToggleConnection,
+    required ValueChanged<ProxyMode> onSelectMode,
+    required VoidCallback onQuit,
+  }) async {
+    _onTrayClick = onTrayClick;
+    final trayIcon = _ensureTrayIcon();
+
+    final ownedMenu = _OwnedMenu.build(
+      status: status,
+      strings: strings,
+      onToggleWindow: onToggleWindow,
+      onToggleConnection: onToggleConnection,
+      onSelectMode: onSelectMode,
+      onQuit: onQuit,
+    );
+
+    // The menu goes on first, and nothing optional is allowed to run before it.
+    // On Linux it is the only way to reach the application at all; setting the
+    // context-menu trigger is also what exports the menu over StatusNotifierItem
+    // on Linux and binds right-click on Windows/macOS.
+    trayIcon.setContextMenu(ownedMenu.root);
+    trayIcon.setContextMenuTrigger(tray.ContextMenuTrigger.rightClicked);
+    trayIcon.setVisible(true);
+
+    // Defer disposal of the previous menu: a menu click handler can trigger a
+    // repaint while still inside the clicked native item's callback.
+    _disposeMenuLater(_trayMenu);
+    _trayMenu = ownedMenu;
+
+    onMenuReady();
+
+    final assetPath = status.connected
+        ? 'assets/tray/tray_connected.png'
+        : 'assets/tray/tray_disconnected.png';
+    final image = tray.ImageAsset.fromAsset(assetPath);
+    if (image == null) {
+      throw ArgumentError.value(assetPath, 'assetPath', 'Unable to load icon');
+    }
+    trayIcon.icon = image;
+    _trayImage?.dispose();
+    _trayImage = image;
+
+    // Best effort, and deliberately last. The status is already carried by the
+    // icon's colour, so a tooltip failure must never trigger repeated rebuilds.
+    try {
+      trayIcon.setTooltip(
+        status.connected
+            ? strings.trayTooltipConnected
+            : strings.trayTooltipDisconnected,
+      );
+    } on Object catch (error) {
+      debugPrint('tray tooltip: $error');
+    }
+  }
+
+  @override
+  Future<void> disposeTray() async {
+    _onTrayClick = null;
+    final listenerId = _trayListenerId;
+    _trayListenerId = null;
+    if (listenerId != null) {
+      _trayIcon?.removeListener(listenerId);
+    }
+    _disposeMenuLater(_trayMenu);
+    _trayMenu = null;
+    _trayImage?.dispose();
+    _trayImage = null;
+    _trayIcon?.dispose();
+    _trayIcon = null;
+  }
+
+  void _disposeMenuLater(_OwnedMenu? menu) {
+    if (menu != null) {
+      Timer.run(menu.dispose);
+    }
+  }
+}
+
+/// Retains every native [tray.Menu] and [tray.MenuItem] handle attached to the
+/// tray icon so GC cannot collect them prematurely, and disposes them cleanly
+/// once replaced.
+class _OwnedMenu {
+  _OwnedMenu._(this.root, this._menus, this._items);
+
+  final tray.Menu root;
+  final List<tray.Menu> _menus;
+  final List<(tray.MenuItem, wm.ListenerId?)> _items;
+
+  static _OwnedMenu build({
+    required ProxyStatusForTray status,
+    required L10n strings,
+    required VoidCallback onToggleWindow,
+    required VoidCallback onToggleConnection,
+    required ValueChanged<ProxyMode> onSelectMode,
+    required VoidCallback onQuit,
+  }) {
+    final root = tray.Menu.create();
+    if (root == null) {
+      throw StateError('Unable to create the tray context menu');
+    }
+    final menus = <tray.Menu>[root];
+    final items = <(tray.MenuItem, wm.ListenerId?)>[];
+
+    tray.MenuItem createItem(
+      String label,
+      tray.MenuItemType type, {
+      bool enabled = true,
+      tray.MenuItemState? itemState,
+      tray.Menu? submenu,
+      VoidCallback? onClick,
+    }) {
+      final item = tray.MenuItem.createWithLabelAndType(label, type);
+      if (item == null) {
+        throw StateError('Unable to create tray menu item: $label');
+      }
+      item.isEnabled = enabled;
+      if (itemState != null) {
+        item.state = itemState;
+      }
+      if (submenu != null) {
+        item.submenu = submenu;
+      }
+      wm.ListenerId? listenerId;
+      if (onClick != null) {
+        listenerId = item.addListener((event) {
+          if (event is! tray.MenuItemClickedEvent) return;
+          onClick();
+          // Some desktop backends toggle a check item locally on click; keep
+          // the native check state aligned with the painted status until the
+          // next repaint (e.g. clicking the already-selected proxy mode).
+          if (itemState != null) {
+            item.state = itemState;
+          }
+        });
+      }
+      items.add((item, listenerId));
+      return item;
+    }
+
+    // First, and deliberately: on Linux there is no click event to open the
+    // window with, so this item is the whole entry point.
+    root.addItem(
+      createItem(
+        status.hidden ? strings.trayShowWindow : strings.trayHideWindow,
+        tray.MenuItemType.normal,
+        onClick: onToggleWindow,
+      ),
+    );
+    root.addSeparator();
+    root.addItem(
+      createItem(
+        status.connected ? strings.actionDisconnect : strings.actionConnect,
+        tray.MenuItemType.normal,
+        // A start or stop already in flight; offering it again would queue a
+        // second one against the same engine.
+        enabled: !status.busy,
+        onClick: onToggleConnection,
+      ),
+    );
+    root.addSeparator();
+
+    // Proxy mode as a checked submenu. Switching reloads the tunnel, which is
+    // why the submenu and its entries are disabled mid-start or mid-stop.
+    final modeSubmenu = tray.Menu.create();
+    if (modeSubmenu == null) {
+      for (final (item, listenerId) in items) {
+        if (listenerId != null) item.removeListener(listenerId);
+        item.dispose();
+      }
+      root.dispose();
+      throw StateError('Unable to create the proxy mode submenu');
+    }
+    menus.add(modeSubmenu);
+    for (final mode in ProxyMode.values) {
+      modeSubmenu.addItem(
+        createItem(
+          switch (mode) {
+            ProxyMode.tun => strings.settingsProxyModeTun,
+            ProxyMode.systemProxy => strings.settingsProxyModeSystemProxy,
+          },
+          tray.MenuItemType.checkbox,
+          enabled: !status.busy,
+          itemState: status.mode == mode
+              ? tray.MenuItemState.checked
+              : tray.MenuItemState.unchecked,
+          onClick: () => onSelectMode(mode),
+        ),
+      );
+    }
+    root.addItem(
+      createItem(
+        strings.settingsProxyMode,
+        tray.MenuItemType.submenu,
+        enabled: !status.busy,
+        submenu: modeSubmenu,
+      ),
+    );
+    root.addSeparator();
+    root.addItem(
+      createItem(
+        strings.trayQuit,
+        tray.MenuItemType.normal,
+        onClick: onQuit,
+      ),
+    );
+
+    return _OwnedMenu._(root, menus, items);
+  }
+
+  void dispose() {
+    for (final (item, listenerId) in _items) {
+      if (listenerId != null) {
+        item.removeListener(listenerId);
+      }
+      item.dispose();
+    }
+    _items.clear();
+    for (final menu in _menus) {
+      menu.dispose();
+    }
+    _menus.clear();
   }
 }
 

@@ -49,26 +49,23 @@ enum StateChange { general, traffic, logs }
 
 class AppState extends ChangeNotifier {
   AppState({
-    required Storage storage,
-    required ProxyController controller,
+    required this._storage,
+    required this._controller,
     Importer? importer,
     LatencyTester? latencyTester,
     RuleSetUpdater? ruleSetUpdater,
     IpLookup? ipLookup,
     UpdateChecker? updateChecker,
     PortAllocator? portAllocator,
-    String? ruleSetDir,
+    this._ruleSetDir,
     Duration? urlTestTimeout,
   })  : _urlTestTimeout = urlTestTimeout ?? _defaultUrlTestTimeout,
-        _storage = storage,
-        _controller = controller,
         _importer = importer ?? Importer(),
         _ipLookup = ipLookup ?? IpLookup(),
         _latencyTester = latencyTester ?? const LatencyTester(),
         _ruleSetUpdater = ruleSetUpdater ?? RuleSetUpdater(),
         _updateChecker = updateChecker ?? UpdateChecker(),
-        _portAllocator = portAllocator ?? freeLoopbackPorts,
-        _ruleSetDir = ruleSetDir {
+        _portAllocator = portAllocator ?? freeLoopbackPorts {
     // Keep aliases and repeated subscription rows in the UI. The config
     // builder collapses duplicate endpoint ids at the engine boundary, where
     // they would otherwise become duplicate outbound tags.

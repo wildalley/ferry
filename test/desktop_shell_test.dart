@@ -11,10 +11,89 @@
 /// where nothing is watching for it.
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ferry/l10n/app_localizations.dart';
 import 'package:ferry/models/app_settings.dart';
+import 'package:ferry/models/proxy_state.dart';
 import 'package:ferry/platform/desktop_shell.dart';
+
+import 'widget_test.dart' show buildState, node;
+
+class _RecordingDesktopHost implements DesktopHost {
+  _RecordingDesktopHost({this.failTrayPaint = false});
+
+  final bool failTrayPaint;
+  final windowCalls = <String>[];
+  final paintedStatuses = <ProxyStatusForTray>[];
+  VoidCallback? onCloseRequested;
+  VoidCallback? onTrayClick;
+  VoidCallback? onToggleWindow;
+  VoidCallback? onToggleConnection;
+  ValueChanged<ProxyMode>? onSelectMode;
+  VoidCallback? onQuit;
+  var trayDisposed = false;
+  var windowDetached = false;
+
+  @override
+  void attachWindow({
+    required VoidCallback onCloseRequested,
+    required VoidCallback onMinimize,
+    required VoidCallback onRestore,
+    required VoidCallback onFocus,
+    required VoidCallback onBlur,
+  }) {
+    this.onCloseRequested = onCloseRequested;
+  }
+
+  @override
+  void detachWindow() {
+    windowDetached = true;
+  }
+
+  @override
+  Future<void> showAndFocusWindow() async {
+    windowCalls.addAll(['show', 'focus']);
+  }
+
+  @override
+  Future<void> hideWindow() async {
+    windowCalls.add('hide');
+  }
+
+  @override
+  Future<void> destroyWindow() async {
+    windowCalls.add('destroy');
+  }
+
+  @override
+  Future<void> paintTray({
+    required ProxyStatusForTray status,
+    required L10n strings,
+    required VoidCallback onMenuReady,
+    required VoidCallback onTrayClick,
+    required VoidCallback onToggleWindow,
+    required VoidCallback onToggleConnection,
+    required ValueChanged<ProxyMode> onSelectMode,
+    required VoidCallback onQuit,
+  }) async {
+    if (failTrayPaint) {
+      throw StateError('tray unavailable');
+    }
+    paintedStatuses.add(status);
+    this.onTrayClick = onTrayClick;
+    this.onToggleWindow = onToggleWindow;
+    this.onToggleConnection = onToggleConnection;
+    this.onSelectMode = onSelectMode;
+    this.onQuit = onQuit;
+    onMenuReady();
+  }
+
+  @override
+  Future<void> disposeTray() async {
+    trayDisposed = true;
+  }
+}
 
 /// A status with every field defaulted, so a test can vary just one.
 ProxyStatusForTray status({
@@ -118,6 +197,80 @@ void main() {
           reason: locale.languageCode,
         );
       }
+    });
+  });
+
+  group('DesktopShell host interactions', () {
+    setUp(() {
+      TestWidgetsFlutterBinding.ensureInitialized();
+    });
+
+    test('close falls back to quit when the tray never became reachable',
+        () async {
+      final harness = await buildState();
+      addTearDown(harness.state.dispose);
+      final host = _RecordingDesktopHost(failTrayPaint: true);
+      final shell = DesktopShell(harness.state, host: host);
+      await shell.start();
+
+      host.onCloseRequested?.call();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(harness.controller.didShutdown, isTrue);
+      expect(host.windowCalls, contains('destroy'));
+      expect(host.trayDisposed, isTrue);
+      expect(host.windowDetached, isTrue);
+    });
+
+    test('tray menu toggles window visibility, proxy mode, and repaints once',
+        () async {
+      final harness = await buildState(nodes: [node('a', 'Tokyo')]);
+      addTearDown(harness.state.dispose);
+      final host = _RecordingDesktopHost();
+      final shell = DesktopShell(harness.state, host: host);
+      addTearDown(shell.dispose);
+      await shell.start();
+
+      expect(host.paintedStatuses, hasLength(1));
+      expect(host.paintedStatuses.last.hidden, isFalse);
+
+      // Selecting the already-active mode must not trigger a settings write or
+      // extra repaint.
+      final initialMode = harness.state.settings.proxyMode;
+      host.onSelectMode?.call(initialMode);
+      await Future<void>.delayed(Duration.zero);
+      expect(host.paintedStatuses, hasLength(1));
+
+      // Switching to the other mode updates settings and repaints the menu.
+      final otherMode = initialMode == ProxyMode.systemProxy
+          ? ProxyMode.tun
+          : ProxyMode.systemProxy;
+      host.onSelectMode?.call(otherMode);
+      await Future<void>.delayed(Duration.zero);
+      expect(harness.state.settings.proxyMode, otherMode);
+      expect(host.paintedStatuses.last.mode, otherMode);
+
+      // Toggling window flips hidden state and repaints.
+      host.onToggleWindow?.call();
+      await Future<void>.delayed(Duration.zero);
+      expect(host.windowCalls, ['hide']);
+      expect(host.paintedStatuses.last.hidden, isTrue);
+
+      host.onToggleWindow?.call();
+      await Future<void>.delayed(Duration.zero);
+      expect(host.windowCalls, ['hide', 'show', 'focus']);
+      expect(host.paintedStatuses.last.hidden, isFalse);
+
+      // Traffic samples must not trigger redundant tray repaints.
+      final countBeforeTraffic = host.paintedStatuses.length;
+      harness.controller.emit(const ProxyState(stage: ProxyStage.connected));
+      await Future<void>.delayed(Duration.zero);
+      final countAfterConnect = host.paintedStatuses.length;
+      expect(countAfterConnect, greaterThan(countBeforeTraffic));
+
+      harness.controller.emitTraffic(const ProxyTraffic(downlink: 2048));
+      await Future<void>.delayed(Duration.zero);
+      expect(host.paintedStatuses.length, countAfterConnect);
     });
   });
 }

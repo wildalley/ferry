@@ -41,17 +41,14 @@ const _selectionConfirmTimeout = Duration(seconds: 3);
 class LinuxProxyController extends DesktopRuntime implements ProxyController {
   LinuxProxyController({
     this.binaryOverride,
-    LinuxSystemProxy? systemProxy,
+    this._systemProxy,
     LinuxPrivileges? privileges,
     ClashApiClient Function({required int port, required String secret})?
         clientFactory,
-    Duration readyTimeout = const Duration(seconds: 10),
-    Duration groupPollInterval = const Duration(seconds: 5),
-  })  : _systemProxy = systemProxy,
-        _privileges = privileges ?? LinuxPrivileges(),
-        _clientFactory = clientFactory ?? _defaultClient,
-        _readyTimeout = readyTimeout,
-        _groupPollInterval = groupPollInterval;
+    this._readyTimeout = const Duration(seconds: 10),
+    this._groupPollInterval = const Duration(seconds: 5),
+  })  : _privileges = privileges ?? LinuxPrivileges(),
+        _clientFactory = clientFactory ?? _defaultClient;
 
   /// Skips discovery. Set by tests and by `SINGBOX_BINARY`.
   final String? binaryOverride;

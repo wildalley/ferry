@@ -5,7 +5,7 @@
 /// applies the result, so the settings row and the nodes header share one path.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../data/importer.dart';

@@ -1,7 +1,7 @@
 /// Rules screen: routing mode plus the rule groups the config renders.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/app_settings.dart';

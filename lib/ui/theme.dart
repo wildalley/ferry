@@ -17,7 +17,7 @@
 /// they have to get darker, not lighter, to stay legible.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Semantic colour set for one brightness.
 @immutable

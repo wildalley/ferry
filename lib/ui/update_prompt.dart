@@ -5,7 +5,7 @@
 /// keeps working on the version it is, and updating is their call.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';

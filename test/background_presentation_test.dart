@@ -1,14 +1,65 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ferry/l10n/app_localizations.dart';
 import 'package:ferry/main.dart';
+import 'package:ferry/models/app_settings.dart';
 import 'package:ferry/models/proxy_state.dart';
 import 'package:ferry/platform/desktop_shell.dart';
 import 'package:ferry/ui/home_page.dart';
 import 'package:ferry/ui/logs_page.dart';
 
 import 'widget_test.dart' show buildState, node;
+
+class _FakeDesktopHost implements DesktopHost {
+  final windowCalls = <String>[];
+  var paintCount = 0;
+
+  @override
+  void attachWindow({
+    required VoidCallback onCloseRequested,
+    required VoidCallback onMinimize,
+    required VoidCallback onRestore,
+    required VoidCallback onFocus,
+    required VoidCallback onBlur,
+  }) {}
+
+  @override
+  void detachWindow() {}
+
+  @override
+  Future<void> showAndFocusWindow() async {
+    windowCalls.addAll(['show', 'focus']);
+  }
+
+  @override
+  Future<void> hideWindow() async {
+    windowCalls.add('hide');
+  }
+
+  @override
+  Future<void> destroyWindow() async {
+    windowCalls.add('destroy');
+  }
+
+  @override
+  Future<void> paintTray({
+    required ProxyStatusForTray status,
+    required L10n strings,
+    required VoidCallback onMenuReady,
+    required VoidCallback onTrayClick,
+    required VoidCallback onToggleWindow,
+    required VoidCallback onToggleConnection,
+    required ValueChanged<ProxyMode> onSelectMode,
+    required VoidCallback onQuit,
+  }) async {
+    paintCount++;
+    onMenuReady();
+  }
+
+  @override
+  Future<void> disposeTray() async {}
+}
 
 class _CountingBinding extends AutomatedTestWidgetsFlutterBinding {
   var postFrameCallbacks = 0;
@@ -27,26 +78,10 @@ void main() {
   testWidgets(
       'closing to the tray parks presentation and activation restores it',
       (tester) async {
-    const trayChannel = MethodChannel('tray_manager');
-    const windowChannel = MethodChannel('window_manager');
-    final windowCalls = <String>[];
-    binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(trayChannel, (_) async => null);
-    binding.defaultBinaryMessenger.setMockMethodCallHandler(windowChannel,
-        (call) async {
-      windowCalls.add(call.method);
-      if (call.method == 'isMinimized') return false;
-      return null;
-    });
-    addTearDown(() {
-      binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(trayChannel, null);
-      binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(windowChannel, null);
-    });
+    final host = _FakeDesktopHost();
     final harness = await buildState();
     addTearDown(harness.state.dispose);
-    final shell = DesktopShell(harness.state);
+    final shell = DesktopShell(harness.state, host: host);
     await shell.start();
     addTearDown(shell.dispose);
     await tester.pumpWidget(SingBoxApp(state: harness.state));
@@ -54,13 +89,13 @@ void main() {
 
     shell.onWindowClose();
     await tester.pumpAndSettle();
-    expect(windowCalls, contains('hide'));
+    expect(host.windowCalls, contains('hide'));
     expect(find.byType(HomePage), findsNothing);
     expect(harness.controller.didShutdown, isFalse);
 
     shell.activate();
     await tester.pumpAndSettle();
-    expect(windowCalls, containsAllInOrder(['hide', 'show', 'focus']));
+    expect(host.windowCalls, containsAllInOrder(['hide', 'show', 'focus']));
     expect(find.byType(HomePage), findsOneWidget);
   });
 
@@ -68,7 +103,7 @@ void main() {
       (tester) async {
     final harness = await buildState(nodes: [node('a', 'Tokyo')]);
     addTearDown(harness.state.dispose);
-    final shell = DesktopShell(harness.state);
+    final shell = DesktopShell(harness.state, host: _FakeDesktopHost());
     harness.controller.emit(const ProxyState(stage: ProxyStage.connected));
     await tester.pumpWidget(SingBoxApp(state: harness.state));
     await tester.pumpAndSettle();
@@ -187,7 +222,7 @@ void main() {
       (tester) async {
     final harness = await buildState(nodes: [node('a', '🇯🇵 Tokyo')]);
     addTearDown(harness.state.dispose);
-    final shell = DesktopShell(harness.state);
+    final shell = DesktopShell(harness.state, host: _FakeDesktopHost());
     harness.controller.emit(const ProxyState(stage: ProxyStage.connected));
     await tester.pumpWidget(SingBoxApp(state: harness.state));
     await tester.pumpAndSettle();
