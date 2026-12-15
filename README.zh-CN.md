@@ -97,7 +97,7 @@ Flutter 3.50+
 Dart 3.14+
 ```
 
-构建 Android：需要 JDK 17、带 NDK 的 Android SDK，以及用于编译 `libbox.aar` 的 Go。CI 固定 Go 1.27.4 和 NDK 28.2.13676358。
+构建 Android：需要 JDK 17、带 NDK 的 Android SDK，以及用于编译 `libbox.aar` 的 Go。CI 固定 Go 1.27.5 和 NDK 28.2.13676358。
 
 构建 Linux：除了 Flutter 常规的桌面工具链（clang、cmake、ninja、GTK3），还需要 X11/Xi 和 libsecret 开发包：
 
@@ -150,7 +150,7 @@ scripts/package.sh deb apk    # 或指定其中几个
 | `ferry_<版本>-<构建号>_amd64.deb` | 上面的 Linux 工具链即可——有 `dpkg-deb` 时用它，否则用 `ar` + `tar` |
 | `ferry-<版本>-<构建号>-x86_64.pkg.tar.zst` | `makepkg` 和 `fakeroot`，也就是需要 Arch 系统 |
 | `ferry-<版本>-<构建号>-arm64.apk` | JDK、Android SDK，以及 `android/app/libs/libbox.aar` |
-| `ferry-windows-x64-<版本>-<构建号>-setup.exe` | Windows、Visual Studio C++ 工具链、Inno Setup 6，以及用 Go 1.27.4 编译的补丁内核 |
+| `ferry-windows-x64-<版本>-<构建号>-setup.exe` | Windows、Visual Studio C++ 工具链、Inno Setup 6，以及用 Go 1.27.5 编译的补丁内核 |
 | `ferry-windows-x64-<版本>-<构建号>.zip` | 与 EXE 安装版从同一份 Windows 程序目录生成 |
 
 Windows 上先构建内核并运行 `flutter build windows --release`，再运行

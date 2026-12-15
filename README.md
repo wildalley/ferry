@@ -184,7 +184,7 @@ Dart 3.14+
 ```
 
 For Android builds: JDK 17, Android SDK with NDK, and Go to build
-`libbox.aar`. Native builds pin Go 1.27.4 and NDK 28.2.13676358 and require Python 3.11+.
+`libbox.aar`. Native builds pin Go 1.27.5 and NDK 28.2.13676358 and require Python 3.11+.
 
 For Linux builds, install X11/Xi and libsecret headers on top of Flutter's
 usual desktop toolchain:
@@ -262,7 +262,7 @@ scripts/package.sh deb apk    # or a named subset
 | `ferry_<version>-<build>_amd64.deb` | nothing past the Linux toolchain above — `dpkg-deb` when present, otherwise `ar` + `tar` |
 | `ferry-<version>-<build>-x86_64.pkg.tar.zst` | `makepkg` and `fakeroot`, so an Arch host |
 | `ferry-<version>-<build>-arm64.apk` | a JDK, an Android SDK, and `android/app/libs/libbox.aar` |
-| `ferry-windows-x64-<version>-<build>-setup.exe` | Windows with Visual Studio's C++ toolchain, Inno Setup 6, and the patched core built with Go 1.27.4 |
+| `ferry-windows-x64-<version>-<build>-setup.exe` | Windows with Visual Studio's C++ toolchain, Inno Setup 6, and the patched core built with Go 1.27.5 |
 | `ferry-windows-x64-<version>-<build>.zip` | produced alongside the EXE from the same Windows release bundle |
 
 On Windows, after building the core and running `flutter build windows --release`,
