@@ -12,7 +12,7 @@
 
 ## 当前版本
 
-**v0.5.2** 彻底修复桌面端长期运行原生内存持续上涨问题：缓存并显式释放自定义绘制的 `TextPainter`、关闭双层 60 FPS 全屏背景叠加、在桌面失焦（含 GNOME Wayland 最小化/遮挡）时暂停 60 FPS 动画、在托盘隐藏与 Android 后台生命周期下暂停高频 UI 通知、合并 Linux 端 Clash API 三路 WebSocket 推送，并在 Linux 隐藏到托盘时调用 `malloc_trim(0)` 归还堆内存。各平台继续内置 **1.14.4-ferry.2** 补丁内核。详见 [更新日志](CHANGELOG.md#052--2026-12-07)。
+**v0.5.3** 升级内置补丁内核至 **1.14.4-ferry.3**（改用 Go 1.27.5 构建并修复 `chi/v5`、`x/net`、`pkg/sftp` 安全公告），将应用升级至 Flutter 3.50.3 与 `material_ui`，并将桌面端托盘与窗口管理（`tray_manager` 0.9.2 / `window_manager` 0.7.2）迁移至 `nativeapi` 原生接口（Linux 托盘改走 D-Bus `StatusNotifierItem`，移除 `libayatana-appindicator` 依赖），同时升级 Android Gradle 与 Kotlin 构建链。详见 [更新日志](CHANGELOG.md#053--2026-12-15)。
 
 ## 功能
 

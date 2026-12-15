@@ -19,13 +19,13 @@ elevation.
 
 ## Current release
 
-**v0.5.2** resolves long-running desktop native memory growth by caching and
-disposing custom-painted `TextPainter`s, pausing 60 FPS animations when desktop
-windows lose focus (including Wayland minimize/occlusion), deferring background
-traffic/log UI rebuilds across desktop and Android, coalescing Linux Clash API
-WebSocket bursts, and trimming glibc heap arenas when hiding to the Linux tray.
-All platforms continue shipping the **1.14.4-ferry.2** core. See the
-[changelog](CHANGELOG.md#052--2026-12-07).
+**v0.5.3** ships the **1.14.4-ferry.3** security-patched core built with Go
+1.27.5 (updating `chi/v5`, `x/net`, and `pkg/sftp`), upgrades to Flutter 3.50.3
+and `material_ui`, migrates desktop tray and window management (`tray_manager`
+0.9.2 / `window_manager` 0.7.2) directly onto `nativeapi` (dropping
+`libayatana-appindicator` on Linux in favor of D-Bus `StatusNotifierItem` and
+`libx11`/`libxi`), and updates the Android Gradle/Kotlin toolchain. See the
+[changelog](CHANGELOG.md#053--2026-12-15).
 
 ## Features
 

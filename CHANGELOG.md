@@ -1,5 +1,19 @@
 # Changelog / 更新日志
 
+## 0.5.3 — 2026-12-15
+
+### 中文
+
+- **内核安全更新（`1.14.4-ferry.3`）**。Android、Windows 与官方 Linux 安装包内置内核改用 Go `1.27.5` 编译，修复标准库安全公告 `GO-2026-7037`、`GO-2026-7038`、`GO-2026-7039`、`GO-2026-7049`、`GO-2026-7051`、`GO-2026-7052`；同步在核心补丁中将 `github.com/go-chi/chi/v5` 升至 `v5.5.0`（`GO-2026-6824`）、`golang.org/x/net` 升至 `v0.65.0`（`GO-2026-7051`、`GO-2026-7052`）、`github.com/pkg/sftp` 升至 `v1.13.13`（`GO-2026-7077`）。
+- **Flutter 3.50.3 与桌面端 `nativeapi` 迁移**。工具链升级至 Flutter `3.50.3` / Dart `3.14.3` 并迁移至 `package:material_ui`；升级 `tray_manager` `0.9.2`、`window_manager` `0.7.2` 和 `image` `4.13.1`，将桌面托盘与窗口管理（`DesktopShell`）迁移至 `nativeapi` 原生接口，移动端构建跳过 `libcnativeapi.so`。Linux 安装包托盘改走 D-Bus `StatusNotifierItem`，不再依赖 `libayatana-appindicator` 与 `libdbusmenu-glib`，运行依赖更新为 `libx11` 与 `libxi`。
+- **Android 构建链与依赖更新**。升级 Android Gradle Plugin 至 `9.5.3`、Gradle Wrapper 至 `9.9.3`、Kotlin 至 `2.5.0`。
+
+### English
+
+- **Core security update (`1.14.4-ferry.3`).** Rebuild the Android, Windows, and bundled Linux cores with Go `1.27.5` to address standard-library advisories `GO-2026-7037`, `GO-2026-7038`, `GO-2026-7039`, `GO-2026-7049`, `GO-2026-7051`, and `GO-2026-7052`, and patch `github.com/go-chi/chi/v5` to `v5.5.0` (`GO-2026-6824`), `golang.org/x/net` to `v0.65.0` (`GO-2026-7051`, `GO-2026-7052`), and `github.com/pkg/sftp` to `v1.13.13` (`GO-2026-7077`).
+- **Flutter 3.50.3 and desktop `nativeapi` migration.** Upgrade to Flutter `3.50.3` / Dart `3.14.3` and migrate Material imports to `package:material_ui`; upgrade `tray_manager` to `0.9.2`, `window_manager` to `0.7.2`, and `image` to `4.13.1`, migrating `DesktopShell` directly onto `nativeapi` while skipping `libcnativeapi.so` on mobile targets. Linux packages now use D-Bus `StatusNotifierItem` for the tray, dropping `libayatana-appindicator` / `libdbusmenu-glib` in favor of `libx11` and `libxi`.
+- **Android toolchain updates.** Upgrade Android Gradle Plugin to `9.5.3`, Gradle Wrapper to `9.9.3`, and Kotlin to `2.5.0`.
+
 ## 0.5.2 — 2026-12-07
 
 ### 中文
