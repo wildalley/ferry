@@ -19,13 +19,14 @@ elevation.
 
 ## Current release
 
-**v0.5.3** ships the **1.14.4-ferry.3** security-patched core built with Go
-1.27.5 (updating `chi/v5`, `x/net`, and `pkg/sftp`), upgrades to Flutter 3.50.3
-and `material_ui`, migrates desktop tray and window management (`tray_manager`
-0.9.2 / `window_manager` 0.7.2) directly onto `nativeapi` (dropping
-`libayatana-appindicator` on Linux in favor of D-Bus `StatusNotifierItem` and
-`libx11`/`libxi`), and updates the Android Gradle/Kotlin toolchain. See the
-[changelog](CHANGELOG.md#053--2026-12-15).
+**v0.5.4** reconciles `selector.default` across Android, Linux, and Windows on
+startup and reload so `sing-box`'s `cache.db` no longer overrides offline node
+or policy-group selections, hardens Android `BoxPlatform` network monitoring
+and per-interface DNS/gateway reporting (fixing Wi-Fi false-constrained
+detection and deduplicating RSSI updates), and updates Gradle Wrapper (`9.9.4`),
+`http` (`1.7.0`), and `mobile_scanner` (`7.5.1`). All platforms continue
+shipping the **1.14.4-ferry.3** core. See the
+[changelog](CHANGELOG.md#054--2026-12-17).
 
 ## Features
 

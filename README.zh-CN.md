@@ -12,7 +12,7 @@
 
 ## 当前版本
 
-**v0.5.3** 升级内置补丁内核至 **1.14.4-ferry.3**（改用 Go 1.27.5 构建并修复 `chi/v5`、`x/net`、`pkg/sftp` 安全公告），将应用升级至 Flutter 3.50.3 与 `material_ui`，并将桌面端托盘与窗口管理（`tray_manager` 0.9.2 / `window_manager` 0.7.2）迁移至 `nativeapi` 原生接口（Linux 托盘改走 D-Bus `StatusNotifierItem`，移除 `libayatana-appindicator` 依赖），同时升级 Android Gradle 与 Kotlin 构建链。详见 [更新日志](CHANGELOG.md#053--2026-12-15)。
+**v0.5.4** 在 Android、Linux 与 Windows 启动及重载就绪后主动同步所有 `selector.default`，修复断开状态下切换节点或策略组重连时被 `sing-box` `cache.db` 旧记录覆盖的问题；修复 Android `BoxPlatform` 将普通 Wi-Fi 误判为受限网络的问题、对默认接口更新去重并补齐接口 `IFF_RUNNING`/DNS/网关信息；同步升级 Gradle Wrapper（`9.9.4`）、`http`（`1.7.0`）与 `mobile_scanner`（`7.5.1`）。各平台继续内置 **1.14.4-ferry.3** 补丁内核。详见 [更新日志](CHANGELOG.md#054--2026-12-17)。
 
 ## 功能
 

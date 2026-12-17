@@ -1,5 +1,19 @@
 # Changelog / 更新日志
 
+## 0.5.4 — 2026-12-17
+
+### 中文
+
+- **三端同步 `selector.default`，避免断开态切换被缓存覆盖**。Android、Linux 与 Windows 在内核启动或重载就绪后、上报已连接之前，主动按渲染配置同步主代理组及各策略组的默认出站，修复断开状态下切换节点或策略组后，重连时被 `sing-box` `cache.db` 旧记录覆盖的问题。
+- **修复 Android 网络状态监控与接口信息**。`BoxPlatform` 改用 `NET_CAPABILITY_NOT_CONGESTED` 判断受限网络并将 `NET_CAPABILITY_TEMPORARILY_NOT_METERED` 正确用于计费判定，消除普通 Wi-Fi 每次回调被误判为受限网络的情况；对默认接口回调去重，为活跃接口补齐 `IFF_RUNNING`，并从 `ConnectivityManager.allNetworks` 填充各接口的 DNS 服务器与网关信息。
+- **依赖与构建链小版本更新**。升级 Gradle Wrapper 至 `9.9.4`，升级 `http` 至 `1.7.0`、`mobile_scanner` 至 `7.5.1`。
+
+### English
+
+- **Reconcile `selector.default` across Android, Linux, and Windows on startup and reload.** After the core control plane becomes ready and before reporting connected, all three runtimes now align the main `proxy` selector and policy-group selectors with the rendered config's `default` tags, preventing `sing-box`'s `cache.db` from silently overriding node or group changes made while disconnected.
+- **Harden Android network monitoring and interface metadata.** `BoxPlatform` now derives `constrained` from `NET_CAPABILITY_NOT_CONGESTED` (instead of `!NET_CAPABILITY_TEMPORARILY_NOT_METERED`, which misclassified normal Wi-Fi as constrained), folds `NET_CAPABILITY_TEMPORARILY_NOT_METERED` into `isMetered`, deduplicates default-interface updates across RSSI churn, adds `IFF_RUNNING` to active interface flags, and populates per-interface DNS servers and gateways from `ConnectivityManager.allNetworks`.
+- **Toolchain and package updates.** Upgrade Gradle Wrapper to `9.9.4`, `http` to `1.7.0`, and `mobile_scanner` to `7.5.1`.
+
 ## 0.5.3 — 2026-12-15
 
 ### 中文
