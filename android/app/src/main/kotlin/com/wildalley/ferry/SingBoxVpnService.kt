@@ -24,6 +24,7 @@ import io.nekohasekai.libbox.SetupOptions
 import io.nekohasekai.libbox.StatusMessage
 import io.nekohasekai.libbox.StringIterator
 import io.nekohasekai.libbox.SystemProxyStatus
+import org.json.JSONObject
 import java.io.File
 import android.os.Handler
 import android.os.Looper
@@ -184,6 +185,8 @@ class SingBoxVpnService : VpnService() {
             if (!current(token)) { closeEngine(); return }
             connectCommandClient(token)
             if (!current(token)) { closeEngine(); return }
+            syncSelectorDefaults(config, token)
+            if (!current(token)) { closeEngine(); return }
             transition(token, BoxEvents.Stage.CONNECTED)
             mainHandler.post {
                 if (current(token)) updateNotification(getString(R.string.notification_connected))
@@ -264,6 +267,26 @@ class SingBoxVpnService : VpnService() {
             val client = commandClient ?: error("Tunnel is not connected")
             client.selectOutbound(group, tag)
         }
+
+    /**
+     * Reconciles every `selector` outbound with its rendered `default` tag.
+     *
+     * With `experimental.cache_file` enabled, sing-box restores the previous
+     * session's selection from `cache.db` ahead of `selector.default`, ignoring
+     * node or policy-group changes made while disconnected. Calling
+     * `selectOutbound` here is a no-op when the cached choice already matches,
+     * and updates both the running selector and `cache.db` when it drifted.
+     */
+    private fun syncSelectorDefaults(config: String, token: Long) {
+        val client = commandClient ?: return
+        for ((group, target) in extractSelectorDefaults(config)) {
+            if (!current(token)) return
+            runCatching { client.selectOutbound(group, target) }
+                .onFailure {
+                    Log.w(TAG, "Failed to sync selector $group (${it.javaClass.simpleName})")
+                }
+        }
+    }
 
     fun urlTest(group: String, done: (Throwable?) -> Unit) = enqueueCommand(done) {
         val client = commandClient ?: error("Tunnel is not connected")
@@ -525,6 +548,22 @@ class SingBoxVpnService : VpnService() {
             Thread(task, "ferry-engine").apply { isDaemon = true }
         }
         const val ACTION_STOP = "com.wildalley.ferry.STOP"
+        internal fun extractSelectorDefaults(config: String): List<Pair<String, String>> =
+            runCatching {
+                val outbounds = JSONObject(config).optJSONArray("outbounds") ?: return emptyList()
+                buildList {
+                    for (index in 0 until outbounds.length()) {
+                        val item = outbounds.optJSONObject(index) ?: continue
+                        if (!item.optString("type").equals("selector", ignoreCase = true)) continue
+                        val tag = item.optString("tag").trim()
+                        val defaultTag = item.optString("default").trim()
+                        if (tag.isNotEmpty() && defaultTag.isNotEmpty()) {
+                            add(tag to defaultTag)
+                        }
+                    }
+                }
+            }.getOrDefault(emptyList())
+
         const val EXTRA_CONFIG = "config"
 
         private const val TAG = "SingBoxVpn"

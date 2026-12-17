@@ -185,6 +185,8 @@ class LinuxProxyController extends DesktopRuntime implements ProxyController {
       return;
     }
     if (!isCurrentSession(session)) return;
+    await _syncSelectorDefaults(settings, session: session);
+    if (!isCurrentSession(session)) return;
 
     ProxyCoverage coverage;
     if (settings.wantsSystemProxy) {
@@ -262,6 +264,34 @@ class LinuxProxyController extends DesktopRuntime implements ProxyController {
         await _stopInternal();
         await _startInternal(configJson);
       });
+
+  /// Reconciles live selectors with the rendered config's `default` tags.
+  ///
+  /// sing-box's `cache_file` restores whatever member was last selected while
+  /// connected, overriding `selector.default` when the user changed nodes or
+  /// policy groups while disconnected. Syncing right after API readiness aligns
+  /// both the running engine and `cache.db` before traffic is advertised.
+  Future<void> _syncSelectorDefaults(
+    ConfigFacts settings, {
+    required int session,
+  }) async {
+    final client = _client;
+    if (client == null || settings.selectorDefaults.isEmpty) return;
+    final proxies = await client.proxies();
+    if (proxies.isEmpty || !isCurrentSession(session)) return;
+    for (final MapEntry(key: groupTag, value: defaultTag)
+        in settings.selectorDefaults.entries) {
+      if (!isCurrentSession(session)) return;
+      final group = proxies[groupTag];
+      if (group == null) continue;
+      if (group['now']?.toString() == defaultTag) continue;
+      try {
+        await client.select(groupTag, defaultTag);
+      } on Object catch (error) {
+        log('selector sync ($groupTag): $error');
+      }
+    }
+  }
 
   @override
   Future<void> selectOutbound(String outboundTag) async {

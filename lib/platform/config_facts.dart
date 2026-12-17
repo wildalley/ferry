@@ -18,12 +18,21 @@ class ConfigFacts {
     required this.clashSecret,
     required this.mixedPort,
     required this.hasTun,
+    this.selectorDefaults = const {},
   });
 
   final int clashPort;
   final String clashSecret;
   final int mixedPort;
   final bool hasTun;
+
+  /// Desired initial member for each `selector` outbound in the rendered
+  /// config (`tag` -> `default`).
+  ///
+  /// When `experimental.cache_file` is enabled, sing-box restores the last
+  /// saved selection from `cache.db` ahead of `selector.default`, so runtimes
+  /// reconcile selectors against this map right after startup.
+  final Map<String, String> selectorDefaults;
 
   /// Desktop system-proxy mode is represented by the absence of a TUN inbound
   /// in the generated config. A TUN config can still carry its own platform
@@ -86,11 +95,27 @@ class ConfigFacts {
       mixedPort = port;
     }
 
+    final selectorDefaults = <String, String>{};
+    final outbounds = root['outbounds'];
+    if (outbounds is List) {
+      for (final raw in outbounds) {
+        final outbound = _map(raw);
+        if (outbound == null) continue;
+        if (outbound['type']?.toString().toLowerCase() != 'selector') continue;
+        final tag = outbound['tag']?.toString().trim() ?? '';
+        final defaultTag = outbound['default']?.toString().trim() ?? '';
+        if (tag.isNotEmpty && defaultTag.isNotEmpty) {
+          selectorDefaults[tag] = defaultTag;
+        }
+      }
+    }
+
     return ConfigFacts(
       clashPort: clashPort,
       clashSecret: secret,
       mixedPort: mixedPort,
       hasTun: hasTun,
+      selectorDefaults: Map.unmodifiable(selectorDefaults),
     );
   }
 

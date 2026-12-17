@@ -122,9 +122,8 @@ class WindowsProxyController extends DesktopRuntime implements ProxyController {
       }
 
       final config = _prepareConfig(configJson);
-      _applyConfigFacts(
-        ConfigFacts.fromMap(Map<Object?, Object?>.from(config)),
-      );
+      final facts = ConfigFacts.fromMap(Map<Object?, Object?>.from(config));
+      _applyConfigFacts(facts);
 
       // TUN mode requires administrator rights.
       if (_usesTun && !await _authorizeTun()) {
@@ -176,6 +175,12 @@ class WindowsProxyController extends DesktopRuntime implements ProxyController {
       if (isDisposed || !identical(_process, process)) {
         throw StateError('Windows sing-box exited while starting.');
       }
+      await _syncSelectorDefaults(
+        facts.selectorDefaults,
+        session: session,
+        process: process,
+      );
+      if (!isCurrentSession(session) || !identical(_process, process)) return;
       if (_usesSystemProxy) {
         try {
           await _enableSystemProxy(port: _mixedPort);
@@ -252,6 +257,46 @@ class WindowsProxyController extends DesktopRuntime implements ProxyController {
         await _stopInternal(reportState: false);
         await _startInternal(configJson);
       });
+
+  /// Reconciles live selectors with the rendered config's `default` tags.
+  ///
+  /// sing-box's `cache_file` restores the previous session's selection ahead of
+  /// `selector.default`; syncing right after API readiness ensures offline node
+  /// and policy-group changes take effect before WinINet is enabled.
+  Future<void> _syncSelectorDefaults(
+    Map<String, String> selectorDefaults, {
+    required int session,
+    required Process process,
+  }) async {
+    if (selectorDefaults.isEmpty) return;
+    Map<String, Object?> proxies;
+    try {
+      final body = await _apiRequest('GET', '/proxies');
+      final decoded = jsonDecode(body);
+      final raw = decoded is Map ? decoded['proxies'] : null;
+      if (raw is! Map) return;
+      proxies = Map<String, Object?>.from(raw);
+    } on Object catch (error) {
+      log('selector sync: $error');
+      return;
+    }
+    for (final MapEntry(key: groupTag, value: defaultTag)
+        in selectorDefaults.entries) {
+      if (!isCurrentSession(session) || !identical(_process, process)) return;
+      final group = proxies[groupTag];
+      if (group is! Map) continue;
+      if (group['now']?.toString() == defaultTag) continue;
+      try {
+        await _apiRequest(
+          'PUT',
+          '/proxies/${Uri.encodeComponent(groupTag)}',
+          body: jsonEncode({'name': defaultTag}),
+        );
+      } on Object catch (error) {
+        log('selector sync ($groupTag): $error');
+      }
+    }
+  }
 
   @override
   Future<void> selectOutbound(String outboundTag) async {

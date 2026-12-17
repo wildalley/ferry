@@ -60,4 +60,37 @@ void main() {
       throwsA(isA<FormatException>()),
     );
   });
+
+  test('extracts default member for each selector outbound', () {
+    final facts = ConfigFacts.parse(jsonEncode({
+      ...config(),
+      'outbounds': const [
+        {'type': 'vless', 'tag': 'Tokyo-a'},
+        {'type': 'urltest', 'tag': 'auto', 'outbounds': ['Tokyo-a']},
+        {
+          'type': 'selector',
+          'tag': 'proxy',
+          'outbounds': ['auto', 'Tokyo-a'],
+          'default': 'Tokyo-a',
+        },
+        {
+          'type': 'selector',
+          'tag': 'group-ai',
+          'outbounds': ['auto', 'Tokyo-a'],
+          'default': 'auto',
+        },
+        {
+          'type': 'selector',
+          'tag': 'no-default',
+          'outbounds': ['Tokyo-a'],
+        },
+        {'type': 'direct', 'tag': 'direct'},
+      ],
+    }));
+
+    expect(facts.selectorDefaults, const {
+      'proxy': 'Tokyo-a',
+      'group-ai': 'auto',
+    });
+  });
 }
